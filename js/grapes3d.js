@@ -1,15 +1,16 @@
 /* The berries of the owner's photo (art/grapes.webp, nine portraits) as bodies that can move: candlelight breathes on them,
-   they shade their neighbours, glow from inside and are dusted with gold that travels across the skin. */
+   they shade their neighbours and glow from inside. A kept wish turns its berry into antique gold, a fulfilled one is polished as well. */
 window.Grapes3D = (() => {
   const MAX = 12, BLEED = 26;
-  const LEVEL = { empty: 0, saved: .3, sealed: .47, done: 1 };
+  /* how far the gold has closed over the skin; sealing closes the last open spot. A fulfilled berry has shine on top of that. */
+  const LEVEL = { empty: 0, saved: 1, sealed: 1, done: 1 };
 
   const UNIFORMS = `
     uniform vec4 uView; uniform float uPx, uLight, uShadow, uReach; uniform int uCount; uniform int uOrder[${MAX}]; uniform vec3 uKey;
     uniform vec4 uPos[${MAX}];  // x, y, z, scale
     uniform vec4 uDim[${MAX}];  // rx, ry, tilt, seed
     uniform vec4 uMat[${MAX}];  // gold level, gold front glow, inner glow, direction of the stem
-    uniform vec2 uTile[${MAX}]; // place of the portrait in the picture`;
+    uniform vec3 uTile[${MAX}]; // place of the portrait in the picture, shine`;
 
   // one quad per berry, drawn back to front
   const VERTEX = UNIFORMS + `
@@ -40,13 +41,15 @@ window.Grapes3D = (() => {
   const BODY = UNIFORMS + LOCAL + `
     uniform sampler2D uBerries;
 
-    vec3 portrait(int i, vec2 e, float blur){ return texture(uBerries, (uTile[i] + .5 + e*(.5/1.1))/3., blur).rgb; }
+    vec3 portrait(int i, vec2 e, float blur){ return texture(uBerries, (uTile[i].xy + .5 + e*(.5/1.1))/3., blur).rgb; }
 
-    // what the gold sees: a dark room with candlelight falling from the upper left, like on the photo
-    vec3 room(vec3 R){
-      vec3 c = mix(vec3(.030,.016,.012), vec3(.12,.060,.040), smoothstep(-.4, 1., R.y));
-      c += vec3(1.,.82,.52) * pow(max(dot(R, normalize(vec3(-.52,-.62,.58))), 0.), 5.) * .85 * uLight;
-      return c + vec3(1.,.46,.17) * pow(max(dot(R, normalize(vec3(.62,.66,.42))), 0.), 6.) * .4 * uLight;
+    // what the gold sees: a dark burgundy room, one flame high on the left, its echo on a table edge low on the right
+    vec3 room(vec3 R, float soft){
+      vec3 c = mix(vec3(.018,.008,.007), vec3(.30,.125,.055), smoothstep(-.15, 1., R.y));                         // dark above, the lit carpet below
+      float key = max(dot(R, normalize(vec3(-.46,-.58,.67))), 0.);
+      c += vec3(1.,.80,.50)*(pow(key, mix(46., 9., soft))*mix(3.4, 1.35, soft) + pow(key, 3.2)*.30)*uLight;        // the flame and the wall it lights
+      c += vec3(1.,.55,.24)*smoothstep(.62, .93, R.x)*smoothstep(-.75, .1, R.y)*.42*uLight;                         // its echo on the right
+      return c + vec3(.9,.42,.17)*pow(max(dot(R, normalize(vec3(.30,.80,.45))), 0.), 9.)*.55*uLight;
     }
 
     vec3 shade(int i, vec2 p, vec2 e, float r){
@@ -68,34 +71,38 @@ window.Grapes3D = (() => {
         if (b > 0.) shadow *= mix(1., smoothstep(R*.62, R*1.22, sqrt(max(0., d*d - b*b))), smoothstep(0., R*.7, b));
       }
 
-      // the photo, breathing with the flame; a grape that keeps a wish is lit, the others wait in half-light
+      // the photo, breathing with the flame
       vec3 photo = portrait(i, e, -.35);
-      float lit = smoothstep(0., .3, mat.x), dusk = mix(.56, 1., ao) * mix(.72, 1., shadow);
-      vec3 color = photo * mix(1., 1.2, lit) * (1. + .9*(uLight - .94)) * mix(vec3(.62,.42,.42), vec3(1.), dusk);
+      float dusk = mix(.5, 1., ao) * mix(.68, 1., shadow);
+      vec3 color = photo * 1.12 * (1. + .9*(uLight - .94)) * mix(vec3(.62,.42,.42), vec3(1.), dusk);
 
       // light inside the flesh
       vec3 flesh = portrait(i, e, 3.6);
       float core = exp(-pow(length(e - vec2(.06,.16)) * 1.25, 2.)), rim = pow(1. - h, 2.2);
-      color += (color*(1.5*core + .7) + flesh*core*.5 + vec3(.50,.20,.05)*core*.4 + vec3(.9,.46,.16)*rim*.5) * mat.z * .85;
+      float pale = smoothstep(.10, .42, flesh.g);                    // a green one lights up as a green one, it must never look golden before its wish
+      color += ((color*(1.5*core + .7) + flesh*core*.5)*mix(1., .30, pale) + (vec3(.50,.20,.05)*core*.4 + vec3(.9,.46,.16)*rim*.5)*mix(1., .16, pale)) * mat.z * .85;
 
-      // gold dust falls from the stem side: single grains first, a closed skin of gold behind them
+      // gold leaf closes from the stem side: single grains first, a full skin of metal behind them
       vec3 q = vec3(e, h) + dim.w*17.3;
       vec2 w = vec2(ct*e.x - st*e.y, st*e.x + ct*e.y);
       float along = dot(w, vec2(-sin(mat.w), cos(mat.w)))*.5 + .5, field = along + (fbm(q*2.7) - .5)*.26;
       float T = mat.x*1.5 - .2, grain = .5*noise(q*23.) + .5*noise(q*47. + 5.);
       float gold = smoothstep(-.05, .05, clamp((T - field)*2.6 + .28, 0., 1.3) - mix(.22, 1.02, smoothstep(.25, .75, grain)));
       if (gold > 0.) {
-        vec3 g = q*7.; float a = fbm(g), k = .10;
-        vec3 G = normalize(N - vec3(fbm(g + vec3(k,0,0)) - a, fbm(g + vec3(0,k,0)) - a, 0.)/k*.16);
+        float shine = uTile[i].z, k = .10;
+        // beaten by hand: shallow facets and fine wear; the fulfilled one is polished smooth
+        vec3 g = q*5.2; float a = fbm(g), b = noise(q*9.);
+        vec3 bump = vec3(fbm(g + vec3(k,0,0)) - a, fbm(g + vec3(0,k,0)) - a, 0.)/k*.085 + vec3(noise(q*9. + vec3(.5,0,0)) - b, noise(q*9. + vec3(0,.5,0)) - b, 0.)*.13;
+        vec3 G = normalize(N - bump*mix(1., .22, shine));
         vec3 S = vec3(2.*G.z*G.x, 2.*G.z*G.y, 2.*G.z*G.z - 1.);
-        vec3 f0 = mix(vec3(.98,.60,.19), vec3(.86,.43,.11), smoothstep(.45,.7, fbm(q*3.3 + 2.)));
-        vec3 sky = room(S) + vec3(.13,.10,.08)*smoothstep(.5,-.9, S.y) + vec3(.05,.03,.02);
-        float wrap = clamp((dot(N, L) + .38)/1.38, 0., 1.);
-        vec3 leaf = f0 * (sky*.95 + vec3(1.,.74,.46)*(.16*wrap*wrap + 1.7*pow(max(dot(S, L), 0.), 14.))*uLight) * mix(.3, 1., dusk);
-        leaf += f0 * pow(1. - N.z, 4.) * .22;
-        leaf = film(leaf * (.8 + .42*a) + f0*mat.z*.16);
-        vec3 drops = max(photo - flesh, 0.);   // the drops of water stay on top of the gold
-        color = mix(color, leaf + drops*.3, gold);
+        float old = smoothstep(.46, .74, fbm(q*3.1 + 2.))*(1. - .8*shine);               // darker patina in the hollows
+        vec3 f0 = mix(mix(vec3(1.,.69,.29), vec3(1.,.775,.415), shine), vec3(.74,.40,.14), old);
+        float wrap = clamp((dot(N, L) + .30)/1.30, 0., 1.), edge = pow(1. - N.z, 3.);
+        vec3 leaf = f0*(room(S, mix(.66, .10, shine))*mix(1.25, 1.45, shine) + vec3(1.,.74,.44)*mix(.13, .10, shine)*wrap*uLight);
+        leaf += f0*vec3(1.,.66,.40)*edge*.16;
+        leaf *= mix(.30, 1., dusk)*(.9 + .2*a);
+        leaf += f0*mat.z*.20;
+        color = mix(color, film(leaf*mix(1.3, 1.95, shine)), gold);
       }
       color += vec3(1.,.62,.26) * exp(-abs(field - T)*13.) * mat.y;
       return color;
@@ -146,12 +153,12 @@ window.Grapes3D = (() => {
 
   function draw(state, t) {
     const { berries, view, shadow } = state, n = berries.length;
-    const pos = new Float32Array(MAX * 4), dim = new Float32Array(MAX * 4), mat = new Float32Array(MAX * 4), tile = new Float32Array(MAX * 2);
+    const pos = new Float32Array(MAX * 4), dim = new Float32Array(MAX * 4), mat = new Float32Array(MAX * 4), tile = new Float32Array(MAX * 3);
     berries.forEach((b, i) => {
       pos.set([b.x + b.ox, b.y + b.oy, b.z, b.scale], i * 4);
       dim.set([b.rx, b.ry, b.tilt + b.ox * .012, b.seed], i * 4);
       mat.set([b.gold, b.front, b.glow + b.hover * .24, b.stem], i * 4);
-      tile.set([b.tile % 3, Math.floor(b.tile / 3)], i * 2);
+      tile.set([b.tile % 3, Math.floor(b.tile / 3), b.shine], i * 3);
     });
     const order = berries.map((_, i) => i).sort((a, b) => berries[a].z - berries[b].z);
     const [x, y, w, h] = view, m = state.bleed;
@@ -169,7 +176,7 @@ window.Grapes3D = (() => {
       gl.uniform1i(u.uCount, n);
       gl.uniform1iv(u.uOrder, order);
       gl.uniform3fv(u.uKey, state.key);
-      gl.uniform4fv(u.uPos, pos); gl.uniform4fv(u.uDim, dim); gl.uniform4fv(u.uMat, mat); if (u.uTile) gl.uniform2fv(u.uTile, tile);
+      gl.uniform4fv(u.uPos, pos); gl.uniform4fv(u.uDim, dim); gl.uniform4fv(u.uMat, mat); if (u.uTile) gl.uniform3fv(u.uTile, tile);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
     }
   }
@@ -189,7 +196,7 @@ window.Grapes3D = (() => {
     if (!ready()) return null;
     live?.stop();
     const state = {
-      berries: (options.berries || clusterBerries()).map(b => ({ ox: 0, oy: 0, vx: 0, vy: 0, scale: 1, gold: 0, front: 0, glow: 0, hover: 0, hoverTo: 0, ...b })),
+      berries: (options.berries || clusterBerries()).map(b => ({ ox: 0, oy: 0, vx: 0, vy: 0, scale: 1, gold: 0, shine: 0, front: 0, glow: 0, hover: 0, hoverTo: 0, ...b })),
       view: options.view || CLUSTER_VIEW, bleed: options.bleed ?? BLEED,
       key: options.key || KEY, light: options.light ?? 1, shadow: options.shadow ?? 0,
       density: Math.min(window.devicePixelRatio || 1, 2), sway: options.sway ?? 0, until: 0
@@ -245,10 +252,10 @@ window.Grapes3D = (() => {
   }
 
   /* Renders a cluster at an exact pixel width for story cards and wallpapers. */
-  function snapshot(width, level = LEVEL.saved) {
+  function snapshot(width, level = LEVEL.sealed) {
     if (!ready()) return null;
     const previous = live, keep = [canvas.width, canvas.height];
-    const state = { berries: clusterBerries().map(b => ({ ...b, ox: 0, oy: 0, scale: 1, gold: level, front: 0, glow: .12, hover: 0 })), view: CLUSTER_VIEW, bleed: 0, key: KEY, light: .98, shadow: 0 };
+    const state = { berries: clusterBerries().map(b => ({ ...b, ox: 0, oy: 0, scale: 1, gold: level, shine: 0, front: 0, glow: .12, hover: 0 })), view: CLUSTER_VIEW, bleed: 0, key: KEY, light: .98, shadow: 0 };
     canvas.width = width; canvas.height = Math.round(width * 428 / 324);
     draw(state, 1);
     const copy = document.createElement('canvas');
@@ -277,7 +284,7 @@ window.Cluster = {
       const api = Grapes3D.mount(host, { parts: [...host.querySelectorAll('.grape')], sway: opts.still ? 0 : .32, ...opts });
       if (!api) return;
       Object.assign(api, { host, vine: [host.querySelector('.vine'), host.querySelector('.leaf-front')] });
-      api.berries.forEach((b, i) => { b.gold = opts.level ?? Grapes3D.LEVEL[states[i]]; });
+      api.berries.forEach((b, i) => { b.gold = opts.level ?? Grapes3D.LEVEL[states[i] === 'saved' && Store.isSealed() ? 'sealed' : states[i]]; b.shine = states[i] === 'done' ? 1 : 0; });
       if (opts.still || Motion.calm) api.redraw();
       then(api);
     };

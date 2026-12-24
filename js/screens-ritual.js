@@ -41,9 +41,9 @@ Screens.intro = () => {
       Scenes.ignite(night, !App.lit); App.lit = true;
       UI.glint(root, night);
       UI.$('.sign', root).addEventListener('click', e => {
-        if (e.ctrlKey || e.metaKey || Motion.calm || !Cloth.ready()) return;
+        if (e.ctrlKey || e.metaKey || Motion.calm) return;
         e.preventDefault();
-        Scenes.descend(night, screen, () => { App.carry = Cloth.active() ? 'cloth' : null; go('underTable'); });
+        Scenes.descend(night, screen, () => { App.carry = 'above'; go('underTable'); });
       });
     }
   };
@@ -62,7 +62,7 @@ Screens.underTable = () => ({
   mount(root) {
     const table = Scenes.mountTable(root), screen = UI.$('.screen', root);
     Scenes.ignite(table, false);
-    Scenes.emerge(table, screen, App.arrived === 'cloth');
+    Scenes.emerge(table, screen, App.arrived === 'above');
     UI.glint(root, table);
     UI.$('.sign', root).addEventListener('click', e => {
       if (e.ctrlKey || e.metaKey || Motion.calm) return;
@@ -160,7 +160,6 @@ Screens.wishEditor = id => {
       };
       let solo = null;
       SoloGrape.mount(root, i, level, (api, b) => { solo = api; berry = b; warm(); });
-      Motion.enter(UI.$$('form > *:not(.solo)', root), { y: 10, stagger: .05, duration: .5 });
       const keepDraft = () => {
         const value = { text: form.wish.value, step: form.step.value };
         const unchanged = value.text === (saved?.text || '') && value.step === (saved?.step || '');
@@ -242,15 +241,15 @@ Screens.ritualComplete = () => {
         <div class="actions">${UI.sign(`ჩემი ${CONFIG.year}`, 'href="#dashboard"')}${UI.link('გაუზიარე, რომ ჩაიფიქრე', 'href="#share"', { icon: 'share' })}</div>
       </div>`,
     mount(root) {
-      const fresh = App.arrived === 'sealed', { saved, sealed } = Grapes3D.LEVEL;
+      const fresh = App.arrived === 'sealed', { sealed } = Grapes3D.LEVEL;
       Sound.play('complete');
-      Cluster.mount(root, UI.states(), { level: fresh ? saved : sealed }, bunch => {
+      Cluster.mount(root, UI.states(), { level: fresh ? .5 : sealed }, bunch => {
         if (!fresh) return;
-        Cluster.gild(bunch.berries, sealed, { duration: 1.5, stagger: .11, delay: .25, edge: .6 });
+        Cluster.gild(bunch.berries, sealed, { duration: 1.3, stagger: .08, delay: .1, edge: .6 });
         const wrap = UI.$('.cluster-wrap', root);
         Dust.burst(wrap, { x: wrap.clientWidth / 2, y: wrap.clientHeight * .5, count: 90, reach: 230, life: 3 });
       });
-      if (fresh) Motion.enter(UI.$('.body > *', root), { delay: 1, stagger: .22, duration: 1 });
+      if (fresh) Motion.enter(UI.$$('.body > *', root), { delay: .6, stagger: .14, duration: .7 });
     }
   };
 };

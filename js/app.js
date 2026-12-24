@@ -24,7 +24,6 @@ window.App = {
     Motion.cancel();
     // a transition may hand something over to the next screen, once
     this.arrived = this.carry; this.carry = null;
-    if (this.arrived !== 'cloth') Cloth.remove();
     const [name, param] = location.hash.slice(1).split('/');
     const screen = Object.hasOwn(Screens, name) ? Screens[name] : Store.isSealed() ? Screens.dashboard : Screens.intro;
     const view = screen(param);
@@ -32,8 +31,7 @@ window.App = {
     const y = scrollY;
     root.innerHTML = `<div class="screen ${view.cls}"${keepScroll ? ' style="animation:none"' : ''}>${view.html}</div>`;
     view.mount?.(root);
-    if (!keepScroll && view.cls.startsWith('paper')) Motion.enter([...root.querySelectorAll('.body > *')].slice(0, 9), { y: 10, stagger: .045, duration: .5 });
-    document.querySelector('meta[name="theme-color"]').content = view.cls.startsWith('paper') ? '#F7F0E5' : '#170E19';
+    document.querySelector('meta[name="theme-color"]').content = view.cls.startsWith('paper') && !view.cls.includes('dawn') ? '#F5EBDD' : '#130C16';
     if (keepScroll) scrollTo(0, y);
     else { scrollTo(0, 0); root.focus({ preventScroll: true }); }
   }
@@ -52,7 +50,11 @@ window.visualViewport?.addEventListener('resize', () => {
 });
 
 App.render();
-Grapes3D.load().then(() => Cloth.load());
+Grapes3D.load();
+/* Safari shows the pressed state of a button only when the page listens for touches */
+document.addEventListener('touchstart', () => {}, { passive: true });
+/* a short tick under the finger, where the phone has one */
+document.addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && !Motion.calm && e.target.closest('.sign:not([disabled])')) navigator.vibrate?.(9); });
 const problem = Store.problem();
 if (problem) toast({
   unavailable: 'ბრაუზერი შენახვას არ უშვებს. ჩანაწერები ვერ შეინახება.',

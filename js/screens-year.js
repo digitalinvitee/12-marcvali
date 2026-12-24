@@ -5,9 +5,11 @@
     ['dashboard', 'home', 'მთავარი'], ['wishes', 'wishes', 'სურვილები'], ['monthlyJournal', 'book', 'დღიური']
   ].map(([route, icon, label]) => `<a href="#${route}" ${route === current ? 'aria-current="page"' : ''}>${Icons.ui(icon)}${label}</a>`).join('')}</nav>`;
 
-  const berry = w => UI.berry(w.month - 1, w.status === 'done' ? 'done' : 'saved');
+  const berry = (w, cls = '') => UI.berry(w.month - 1, (w.status === 'done' ? 'done' : 'saved') + cls);
+  /* numbers said in one breath, not in boxes */
+  const facts = list => `<div class="facts">${list.map(([n, word]) => `<div><b>${n}</b><span class="caption">${word}</span></div>`).join('')}</div>`;
   const heading = (title, lead) => `<div><h1 class="headline">${title}</h1><p class="lead">${lead}</p></div>`;
-  const emptyNote = () => `<div class="panel"><p class="quote">შენი წელი ჯერ სუფთა ფურცელია.</p>
+  const emptyNote = () => `<div class="focus"><p class="quote">შენი წელი ჯერ სუფთა ფურცელია.</p>
     <p class="caption">დაიწყე ერთი მარცვლით. დანარჩენი მერეც შეგიძლია.</p>${sign('ჩაიფიქრე პირველი სურვილი', 'href="#grapes"')}</div>`;
 
   function focusWish() {
@@ -29,11 +31,14 @@
     SoloGrape.mount(d, i, Motion.calm ? done : Store.isSealed() ? sealed : saved, (api, berry) => {
       if (Motion.calm) return;
       const box = $('.solo', d).getBoundingClientRect(), page = d.getBoundingClientRect(), at = { x: box.left + box.width / 2 - page.left, y: box.top + box.height / 2 - page.top };
-      Cluster.gild([berry], done, { duration: 2.6, delay: .5, edge: .45 });
-      gsap.fromTo(berry, { glow: 0 }, { glow: .3, duration: 1.7, delay: .5, ease: 'sine.inOut', yoyo: true, repeat: 1 });
-      setTimeout(() => { if (d.open) Dust.burst(d, { ...at, count: 120, reach: 260, life: 3.2 }); }, 1700);
+      gsap.set('.moment .solo > svg', { autoAlpha: 0 });
+      gsap.timeline({ delay: .4 })
+        .to(berry, { gold: done, shine: 1, duration: 1.8, ease: 'power2.inOut' }, 0)
+        .fromTo(berry, { glow: 0 }, { glow: .5, duration: 1, ease: 'sine.inOut', yoyo: true, repeat: 1 }, 0)
+        .to('.moment .solo > svg', { autoAlpha: 1, duration: .5 }, 1.3);
+      setTimeout(() => { if (d.open) Dust.burst(d, { ...at, count: 120, reach: 260, life: 2.8 }); }, 1300);
     });
-    Motion.enter($$('form > *:not(.solo)', d), { delay: 1.5, stagger: .22, duration: .9 });
+    Motion.enter($$('form > *:not(.solo)', d), { delay: .7, stagger: .12, duration: .6 });
   }
 
   /* 07 */
@@ -44,27 +49,27 @@
     const journals = Object.keys(Store.edition().journal).length;
     const next = focus?.actions.find(a => !a.done);
     return {
-      cls: 'paper wide',
-      html: `<header class="topbar"><a class="icon-btn" href="#settings" aria-label="პარამეტრები">${Icons.ui('settings')}</a>${UI.soundButton()}</header>
-        <div class="body">
+      cls: 'paper wide dawn',
+      html: `<div class="night-part"><header class="topbar"><a class="icon-btn" href="#settings" aria-label="პარამეტრები">${Icons.ui('settings')}</a>${UI.soundButton()}</header>
           ${heading(`ჩემი ${CONFIG.year}`, 'შენი სურვილები, ყოველთვის შენთან.')}
           <a class="mini-wrap" href="#grapes" aria-label="ყურძნის მტევნის გახსნა">${Cluster.html(UI.states(), { id: 'd-' })}</a>
-          <div class="stats"><div><b>${count}</b><span class="caption">შენახული</span></div><div><b>${Store.fulfilled()}</b><span class="caption">ახდა</span></div><div><b>${done}/${actions.length}</b><span class="caption">ნაბიჯი</span></div></div>
           ${count ? '' : emptyNote()}
           ${count && count < 12 && !Store.isSealed() ? sign(`დარჩა ${12 - count} მარცვალი`, 'href="#grapes"') : ''}
           ${count === 12 && !Store.isSealed() ? sign('დალუქე 12 სურვილი', 'href="#lentilRitual"') : ''}
-          ${count ? `<section class="panel">
+          ${count ? `<section class="focus">
             ${tally(month, Store.started() ? 'თვის ფოკუსი' : 'მალე')}
             ${focus ? `<p class="quote">${esc(focus.text)}</p>` : ''}
             <p class="caption">${next ? 'შემდეგი ნაბიჯი: ' + esc(next.text) : T.focusPrompts[month]}</p>
             ${focus ? link('სურვილის გახსნა', `href="#wishDetail/${focus.id}"`) : ''}
-          </section>` : ''}
+          </section>` : ''}</div>
+        <div class="body">
+          ${facts([[count, 'შენახული'], [Store.fulfilled(), 'ახდა'], [`${done}/${actions.length}`, 'ნაბიჯი']])}
           <nav class="doors" aria-label="წლის გვერდები">${[
             ['visionBoard', 'board', 'ოცნებების დაფა', ''], ['monthlyJournal', 'book', 'თვის დღიური', journals || ''],
             ['share', 'share', 'გაზიარება და ფონი', ''], ['yearReview', 'hourglass', 'წლის შეჯამება', ''], ['manifesto', 'moon', T.product, '']
           ].map(([route, icon, label, fact]) => `<a href="#${route}">${Icons.ui(icon)}<span>${label}</span><small>${fact}</small></a>`).join('')}</nav>
         </div>${nav('dashboard')}`,
-      mount(root) { Cluster.mount(root, UI.states(), { still: true, shadow: .34, light: 1.12 }); }
+      mount(root) { Cluster.mount(root, UI.states(), { light: 1.06 }); }
     };
   };
 
@@ -88,7 +93,7 @@
       cls: 'paper',
       html: `${topbar('wishes')}<div class="body">
         <figure>
-          ${tally(i)}
+          ${tally(i, berry(w, ' big'))}
           <h1 class="headline">${w.status === 'done' ? 'ეს სურვილი ახდა' : 'ჩემი სურვილი'}</h1>
           <blockquote class="quote">${esc(sealed ? w.sealedText || w.text : w.text)}</blockquote>
           <p class="caption">${sealed ? 'დალუქული სურვილი. ეს ტექსტი უცვლელი რჩება.' : 'ჯერ არ არის დალუქული.'}</p>
@@ -145,10 +150,10 @@
   Screens.visionBoard = mode => {
     const single = mode === 'focus', focus = focusWish();
     const list = single ? (focus ? [focus] : []) : Store.wishes();
-    const card = w => `<a class="vision ${(w.month - 1) % 3 === 0 || single ? 'alt' : ''} ${w.status === 'done' ? 'done' : ''}" href="#wishDetail/${w.id}">
-      ${Icons.month(w.month - 1)}<span class="month">${T.months[w.month - 1]}</span><p>${esc(w.text)}</p>${w.status === 'done' ? `<small>${Icons.ui('spark')}ახდა</small>` : ''}</a>`;
+    const card = w => `<a class="vision" href="#wishDetail/${w.id}">
+      <span class="mark">${Icons.month(w.month - 1)}${w.status === 'done' ? berry(w) : ''}</span><span class="month">${T.months[w.month - 1]}</span><p>${esc(w.text)}</p>${w.status === 'done' ? '<small>ახდა</small>' : ''}</a>`;
     return {
-      cls: 'paper wide',
+      cls: 'night wide with-nav dreams',
       html: `${topbar('dashboard')}<div class="body">
         ${heading('ოცნებების დაფა', 'შეხედე, გაიხსენე, გააგრძელე.')}
         <div class="tabs" role="group" aria-label="ხედი">
@@ -263,8 +268,9 @@
 
   /* 12 */
   Screens.manifesto = () => {
+    const shown = Store.IDS.map((_, i) => [0, 2, 4, 5, 8, 9].includes(i) ? 'saved' : 'empty');   // half of the bunch already keeps a wish
     const features = [
-      ['moon', 'ჯადოსნური საახალწლო რიტუალი', 'ფანჯარა, მაგიდის ქვეშ ჩაძრომა, ყურძენი და ოსპი.'],
+      ['moon', 'ჯადოსნური საახალწლო ღამე', 'ფანჯარა, მაგიდის ქვეშ ჩაძრომა, ყურძენი და ოსპი.'],
       ['wishes', 'თორმეტი პირადი სურვილი', 'თითო მარცვალი, თითო თვე დასაფიქრებლად.'],
       ['board', 'ოცნებების დაფა', 'ყველა სურვილი ერთად, ყოველთვის ხელმისაწვდომი.'],
       ['steps', 'სამოქმედო გეგმა', 'სურვილი იქცევა პატარა, გასაკეთებელ ნაბიჯებად.'],
@@ -275,7 +281,7 @@
     return {
       cls: 'night',
       html: `${topbar(Store.isSealed() ? 'dashboard' : 'intro')}<div class="body offer">
-        <div class="mini-wrap">${Cluster.html(Array(12).fill('saved'), { id: 'mf-' })}</div>
+        <div class="mini-wrap">${Cluster.html(shown, { id: 'mf-' })}</div>
         ${heading(T.product, 'შენი სურვილები, ყოველთვის შენთან.')}
         <div class="features">${features.map(([icon, h, p]) => `<div class="feature">${Icons.ui(icon)}<div><h3>${h}</h3><p class="caption">${p}</p></div></div>`).join('')}</div>
         <p class="caption">მანიფესტაცია აქ სიმბოლური პრაქტიკაა: დაფიქრების, ყურადღების და მოტივაციისთვის. ის არ იძლევა შედეგის გარანტიას. წინ შენი ნაბიჯები გაგიყვანს.</p>
@@ -283,11 +289,11 @@
           <p class="price">${CONFIG.price} ${CONFIG.currency}</p>
           <h2 class="section">${CONFIG.year} წლის სრული წვდომა</h2>
           <p class="lead">ერთჯერადი გადახდა.<br>ავტომატური განახლების გარეშე.</p>
-          <p class="demo-tag">${Icons.ui('spark')}საცდელი რეჟიმი</p></div>
+          <p class="demo-tag">საცდელი რეჟიმი</p></div>
         ${sign(`შექმენი შენი ${CONFIG.year}`, 'type="button" data-buy', 'button')}
       </div>`,
       mount(root) {
-        Cluster.mount(root, Array(12).fill('saved'), { light: 1.1 });
+        Cluster.mount(root, shown, { light: 1.06 });
         $('[data-buy]', root).addEventListener('click', () => UI.dialog(
           'საცდელი რეჟიმი',
           `ეს პროტოტიპია: გადახდა არ ხდება და ბარათის მონაცემები არ მოითხოვება. ყველა ფუნქცია უფასოდ შეგიძლია სცადო. რეალურ ვერსიაში ფასი იქნება ${CONFIG.price} ${CONFIG.currency}, ერთჯერადად.`,
@@ -304,7 +310,7 @@
       cls: 'paper',
       html: `${topbar('dashboard')}<div class="body">
         ${heading(`შენი ${CONFIG.year} წელი`, Store.started() && Store.currentMonth() === 11 ? 'დროა, მშვიდად მოიხედო უკან.' : 'ეს გვერდი წლის განმავლობაში ივსება.')}
-        <div class="stats"><div><b>${list.length}</b><span class="caption">სურვილი</span></div><div><b>${done.length}</b><span class="caption">ახდა</span></div><div><b>${list.filter(w => w.status === 'progress').length}</b><span class="caption">პროცესშია</span></div></div>
+        ${facts([[list.length, 'სურვილი'], [done.length, 'ახდა'], [list.filter(w => w.status === 'progress').length, 'პროცესშია']])}
         <div><h2 class="section">რაც ახდა</h2>${done.length ? `<ul class="wishlist">${done.map(w => `<li><a href="#wishDetail/${w.id}">${berry(w)}<span class="txt"><span class="month">${T.months[w.month - 1]}</span><span class="say">${esc(w.text)}</span></span></a></li>`).join('')}</ul>` : '<p class="caption">ჯერ აქ სიცარიელეა, და ეს ნორმალურია.</p>'}</div>
         <div><h2 class="section">რაც დაგამახსოვრდა</h2>${moments.length ? moments.map(([i, text]) => `<div class="memory"><span class="month">${Icons.month(i)}${T.months[i]}</span><p class="say">${esc(text)}</p></div>`).join('') : '<p class="caption">თვის დღიურის მოგონებები აქ გამოჩნდება.</p>'}</div>
       </div>${nav('')}`
@@ -319,10 +325,10 @@
         ${link('ასლის ჩამოტვირთვა', 'type="button" data-export', { tag: 'button', icon: 'download' })}
         <label class="link">${Icons.ui('restore')}<span>ასლის აღდგენა</span><input class="hidden-file" type="file" accept="application/json,.json" data-import></label>
         <p class="caption">ჩამოტვირთულ ფაილში შენი სურვილები ღია ტექსტადაა. შეინახე უსაფრთხო ადგილას.</p></section>
-      <section><h2 class="section">ანგარიში</h2><p class="caption">ანგარიში და გადახდა ამ ვერსიაში არ არის.</p><p class="demo-tag">${Icons.ui('spark')}საცდელი რეჟიმი</p></section>
+      <section><h2 class="section">ანგარიში</h2><p class="caption">ანგარიში და გადახდა ამ ვერსიაში არ არის.</p><p class="demo-tag">საცდელი რეჟიმი</p></section>
       <section><h2 class="section">ტესტირებისთვის</h2><p class="caption">ცარიელ მარცვლებს სანიმუშო სურვილებით შეავსებს. შენს ჩანაწერებს არ ცვლის.</p>
         ${link('სანიმუშოდ შევსება', `type="button" data-sample ${Store.count() === 12 ? 'disabled' : ''}`, { tag: 'button', icon: 'wishes' })}
-        ${link('რიტუალის თავიდან დაწყება', 'type="button" data-restart', { tag: 'button', icon: 'restore' })}
+        ${link('თავიდან დაწყება', 'type="button" data-restart', { tag: 'button', icon: 'restore' })}
         ${link('საახალწლო ღამის თავიდან ნახვა', 'href="#intro"', { icon: 'moon' })}</section>
     </div>${nav('')}`,
     mount(root) {

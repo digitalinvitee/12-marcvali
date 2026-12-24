@@ -16,15 +16,17 @@ window.Art = (() => {
   ];
   const REACH = 1.1;   // a portrait shows a little more than the berry itself
 
-  /* a berry without WebGL: its portrait in an oval, dusted or covered with gold */
+  /* a berry without WebGL: its portrait in an oval; the golden ones (saved, then done) are in art/grapes-gold.webp and always face the flame */
   const portrait = ([x, y, tilt, rx, ry, , tile], state, p) => {
-    const w = n(REACH * 6), left = n(-(tile % 3 * 2 + 1) * REACH), top = n(-(Math.floor(tile / 3) * 2 + 1) * REACH);
-    const oval = fill => `<ellipse rx="${rx}" ry="${ry}" transform="rotate(${tilt})" fill="url(#${p}${fill})"/>`;
-    return `<g class="flat" transform="translate(${x} ${y})"><g transform="rotate(${tilt}) scale(${rx} ${ry})" clip-path="url(#${p}oval)"><image href="art/grapes.webp" x="${left}" y="${top}" width="${w}" height="${w}"/></g>${state === 'empty' ? '' : oval(state === 'done' ? 'gold' : 'dust')}</g>`;
+    const G = 1.143, w = n(REACH * 6), left = n(-(tile % 3 * 2 + 1) * REACH), top = n(-(Math.floor(tile / 3) * 2 + 1) * REACH);
+    const picture = state === 'empty' ? `<image href="art/grapes.webp" x="${left}" y="${top}" width="${w}" height="${w}"/>`
+      : `<image href="art/grapes-gold.webp" x="${-G * (state === 'done' ? 3 : 1)}" y="${-G}" width="${G * 4}" height="${G * 2}" transform="rotate(${-tilt})"/>`;
+    return `<g class="flat" transform="translate(${x} ${y})"><g transform="rotate(${tilt}) scale(${rx} ${ry})" clip-path="url(#${p}oval)">${picture}</g></g>`;
   };
   const defs = p => `<defs><clipPath id="${p}oval"><circle r="1"/></clipPath>
-      ${rad(p + 'gold', [[0, '#FFF6D2', .95], [.3, '#E9C77E', .9], [.68, '#B58B45', .86], [1, '#6A4A1B', .9]], .34, .3, .76)}
-      ${rad(p + 'dust', [[0, '#F3D28C', .9], [.4, '#E0B566', .55], [1, '#E0B566', 0]], .5, 0, .5)}</defs>`;
+      ${rad(p + 'spark', [[0, '#FFFBEA'], [.12, '#FFEBB4', .85], [.4, '#FFD27A', .22], [1, '#FFC766', 0]])}</defs>`;
+  /* the glint of polished gold: two thin lens rays and a small bloom where the flame is mirrored */
+  const glint = (x, y, r, p) => `<g transform="translate(${n(x)} ${n(y)})"><g class="glint" fill="url(#${p}spark)"><circle r="${n(r * .72)}"/><ellipse rx="${n(r * 1.6)}" ry="${n(r * .11)}"/><ellipse rx="${n(r * .11)}" ry="${n(r * 1.25)}"/></g></g>`;
 
   /* states[i]: 'empty' | 'saved' | 'done'. opts: interactive, active, months.
      The controls follow the months, the berries are drawn from the farthest to the nearest. */
@@ -34,17 +36,17 @@ window.Art = (() => {
       const a11y = opts.interactive
         ? `tabindex="0" role="button" data-month="${i}" aria-label="${opts.months[i]}: ${{ saved: 'სურვილი შენახულია', done: 'სურვილი ახდა' }[states[i]] || 'სურვილი ჯერ არ არის'}"` : '';
       return `<g class="grape${opts.active === i ? ' is-active' : ''}" transform="translate(${x} ${y})" ${a11y}>
-        <ellipse class="ring" rx="${n(rx + 2)}" ry="${n(ry + 2)}" transform="rotate(${tilt})"/>${opts.interactive ? '<circle r="34" fill="transparent"/>' : ''}</g>`;
+        <ellipse class="ring" rx="${n(rx + 1)}" ry="${n(ry + 1)}" transform="rotate(${tilt})"/>${opts.interactive ? '<circle r="34" fill="transparent"/>' : ''}</g>`;
     };
     return `<svg class="cluster" viewBox="18 0 324 428" ${opts.interactive ? 'role="group"' : 'role="img"'} aria-label="თორმეტმარცვლიანი ყურძნის მტევანი">
       ${defs(p)}${order.map(i => portrait(SPOTS[i], states[i] || 'empty', p)).join('')}
       <image class="leaf-front" href="art/vine-front.webp" x="18" y="0" width="324" height="428"/>
-      ${SPOTS.map(control).join('')}</svg>`;
+      ${SPOTS.map(control).join('')}${SPOTS.map(([x, y, , rx], i) => states[i] === 'done' ? glint(x - rx * .5, y - rx * .58, rx * .82, p) : '').join('')}</svg>`;
   }
 
   /* the same berry as in the bunch, seen from close up */
   const closeUp = i => { const [, , tilt, rx, ry, , tile] = SPOTS[i], k = 41.5 / Math.max(rx, ry); return [0, 2, tilt, n(rx * k), n(ry * k), 0, tile]; };
-  const soloGrape = (i, gold) => `<svg viewBox="-50 -56 100 112" aria-hidden="true">${defs('solo-')}${portrait(closeUp(i), gold ? 'done' : 'empty', 'solo-')}</svg>`;
+  const soloGrape = (i, gold) => `<svg viewBox="-50 -56 100 112" aria-hidden="true">${defs('solo-')}${portrait(closeUp(i), gold ? 'done' : 'empty', 'solo-')}${gold ? glint(-21, -25, 25, 'solo-') : ''}</svg>`;
 
   const particles = count => {
     const r = rng(5);

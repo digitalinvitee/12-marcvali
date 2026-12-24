@@ -16,10 +16,10 @@ window.Exporter = (() => {
     ctx.drawImage(back, 0, 0, width, height);
     if (await Grapes3D.load()) ctx.drawImage(Grapes3D.snapshot(width), 0, 0);
     else {
-      const sheet = await picture('art/grapes.webp'), side = sheet.width / 3, k = width / 324;
-      for (const [x, y, tilt, rx, ry, , tile] of [...Art.SPOTS].sort((a, b) => a[5] - b[5])) {
+      const gold = await picture('art/grapes-gold.webp'), side = gold.height, k = width / 324;
+      for (const [x, y, tilt, rx, ry] of [...Art.SPOTS].sort((a, b) => a[5] - b[5])) {
         ctx.save(); ctx.scale(k, k); ctx.translate(x - 18, y); ctx.rotate(tilt * Math.PI / 180); ctx.scale(rx, ry);
-        ctx.beginPath(); ctx.arc(0, 0, 1, 0, 7); ctx.clip(); ctx.drawImage(sheet, tile % 3 * side, Math.floor(tile / 3) * side, side, side, -1.1, -1.1, 2.2, 2.2); ctx.restore();
+        ctx.beginPath(); ctx.arc(0, 0, 1, 0, 7); ctx.clip(); ctx.rotate(-tilt * Math.PI / 180); ctx.drawImage(gold, 0, 0, side, side, -1.143, -1.143, 2.286, 2.286); ctx.restore();
       }
     }
     ctx.drawImage(front, 0, 0, width, height);
@@ -41,16 +41,10 @@ window.Exporter = (() => {
   }
 
   function backdrop(ctx, w, h) {
-    ctx.fillStyle = '#170E19'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#130C16'; ctx.fillRect(0, 0, w, h);
     const glow = ctx.createRadialGradient(w / 2, h * .52, 40, w / 2, h * .52, h * .46);
-    glow.addColorStop(0, '#5E2741'); glow.addColorStop(.55, '#2E1529'); glow.addColorStop(1, '#170E19');
+    glow.addColorStop(0, '#5A2526'); glow.addColorStop(.32, '#3A1722'); glow.addColorStop(.66, '#211321'); glow.addColorStop(1, '#130C16');
     ctx.fillStyle = glow; ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = 'rgba(202,167,107,.55)'; ctx.lineWidth = 2;
-    const m = 44, top = h * .05;
-    ctx.beginPath(); ctx.moveTo(m, h - m); ctx.lineTo(m, top + 260);
-    ctx.bezierCurveTo(m, top + 60, w * .25, top, w / 2, top);
-    ctx.bezierCurveTo(w * .75, top, w - m, top + 60, w - m, top + 260);
-    ctx.lineTo(w - m, h - m); ctx.closePath(); ctx.stroke();
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
   }
 
@@ -61,12 +55,12 @@ window.Exporter = (() => {
     const c = document.createElement('canvas'); c.width = 1080; c.height = 1920;
     const ctx = c.getContext('2d');
     backdrop(ctx, 1080, 1920);
-    text(ctx, T.brand, 540, 260, `400 50px ${DISPLAY}`, '#CAA76B');
+    text(ctx, T.brand, 540, 260, `400 50px ${DISPLAY}`, '#E8D2A1');
     text(ctx, 'მე უკვე ჩავიფიქრე.', 540, 420, `400 84px ${DISPLAY}`, '#F3DDB0');
     text(ctx, 'შენ?', 540, 545, `400 104px ${DISPLAY}`, '#F3DDB0');
     ctx.drawImage(await grapeImage(720), 180, 610);
     text(ctx, T.product, 540, 1710, `400 44px ${DISPLAY}`, '#E9C896');
-    text(ctx, 'ჩაიფიქრე. დაინახე. იმოქმედე.', 540, 1785, `300 32px ${SERIF}`, '#CDB9A6');
+    text(ctx, 'ჩაიფიქრე. დაინახე. იმოქმედე.', 540, 1785, `400 32px ${SERIF}`, '#CDB9A6');
     return c;
   }
 

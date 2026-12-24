@@ -28,7 +28,6 @@ window.Icons = (() => {
     remove: p('M15 15L33 33M33 15L15 33'),
     restore: p('M12.500 14.500A16 16 0 1 1 8 25.500') + p('M11 6.500Q12.500 11 12 15.300Q16.500 15 20.500 17'),
     flame: p('M24.500 6Q26 14 31.500 20Q36.500 25.500 35.500 31.500Q34 41 24 41.500Q14 41 12.500 31.500Q12 25 17 20.500Q23.500 14.500 24.500 6Z', 't') + p('M24.300 26Q29 31 27.500 35Q26.500 37.800 24 38Q21.500 37.800 20.500 35Q19.800 31.500 24.300 26Z', 'a'),
-    spark: spark(24, 24, 18),
     board: p('M9.500 41V21.500Q10 8 24 6.500Q38 8 38.500 21.500V41Z', 't') + spark(24, 23, 8) + p('M17 35.500H31'),
     hourglass: p('M12 7H36M12 41H36') + p('M15.500 7Q15 18 24 24Q33 18 32.500 7M15.500 41Q15 30 24 24Q33 30 32.500 41', 't') + p('M18.500 40Q20 34.500 24 33.500Q28 34.500 29.500 40Z', 'a') + p('M24 25.500V30'),
     moon: p('M29.500 7.500A17.500 17.500 0 1 0 40.500 32A14.500 14.500 0 0 1 29.500 7.500Z', 't') + spark(36.5, 15.5, 5.5) + c(28.500, 22.500, 1.2, 'a'),
@@ -53,6 +52,25 @@ window.Icons = (() => {
     p('M24 44V9') + spark(24, 6.5, 4.5) + mirror(p('M24 13Q15.500 12.500 15 18.500Q15.500 21 17.800 19.800') + p('M24 19Q12.500 18.500 11.500 26Q12 29 14.800 27.500') + p('M24 25.500Q10 25.500 8.500 34Q9 37.500 12.300 35.800') + p('M24 31.500Q16.500 31.500 15.800 37.500Q16.500 40 18.800 38.600')) + mirror(c(19.700, 15.800, .9, 'a') + c(17.500, 23, .9, 'a') + c(16, 30.500, .9, 'a'))
   ];
 
-  const svg = (inner, cls) => `<svg class="ico ${cls}" viewBox="0 0 48 48" aria-hidden="true">${inner}</svg>`;
-  return { names: Object.keys(UI), ui: (name, cls = '') => svg(UI[name], cls), month: (i, cls = 'orn') => svg(MONTHS[i], cls) };
+  /* ---------- the owner's painted signs ----------
+     The name of the picture for every sign. A picture is used as soon as assets/icons/ready.js lists it (node tools/icons.js writes that list);
+     until then, and also when a picture cannot be loaded, the drawn sign above stands in its place. ASSETS.md describes every picture. */
+  const FILES = {
+    home: 'home', wishes: 'my-wishes', book: 'journal', settings: 'settings', sound: 'sound-on', mute: 'sound-off', back: 'back', next: 'next',
+    share: 'share', download: 'download', link: 'copy-link', quill: 'edit', plus: 'add', remove: 'remove', restore: 'restore', flame: 'focus',
+    board: 'vision-board', hourglass: 'year-review', moon: 'new-year-night', steps: 'action-plan', growth: 'progress'
+  };
+  const monthFile = i => 'month-' + String(i + 1).padStart(2, '0');
+
+  const drawn = (inner, cls) => `<svg class="ico ${cls}" viewBox="0 0 48 48" aria-hidden="true">${inner}</svg>`;
+  const painted = (file, cls, key) => `<img class="ico ${cls}" src="assets/icons/${file}" width="64" height="64" alt="" aria-hidden="true" draggable="false" decoding="async" onerror="Icons.fallback(this, '${key}')">`;
+  const sign = (key, inner, cls) => { const file = window.ICON_FILES?.[key]; return file ? painted(file, cls, key) : drawn(inner, cls); };
+  const byFile = Object.fromEntries([...Object.entries(FILES).map(([name, file]) => [file, UI[name]]), ...MONTHS.map((inner, i) => [monthFile(i), inner])]);
+
+  return {
+    names: Object.keys(UI), files: Object.keys(byFile),
+    ui: (name, cls = '') => sign(FILES[name], UI[name], cls),
+    month: (i, cls = 'orn') => sign(monthFile(i), MONTHS[i], cls),
+    fallback(img, key) { img.outerHTML = drawn(byFile[key], img.className.replace('ico', '').trim()); }
+  };
 })();

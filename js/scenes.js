@@ -1,14 +1,7 @@
 /* The two ritual rooms: the owner's pictures cut into layers, with living light. data-d is the distance used by the camera. */
 window.Scenes = (() => {
-  const rng = seed => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
-  const n = v => Math.round(v * 10) / 10;
-  const stops = list => list.map(([o, c, a = 1]) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${a}"/>`).join('');
-  const lin = (id, list, x2 = 0, y2 = 1) => `<linearGradient id="${id}" x1="0" y1="0" x2="${x2}" y2="${y2}">${stops(list)}</linearGradient>`;
-  const rad = (id, list, cx = .5, cy = .5, r = .5) => `<radialGradient id="${id}" cx="${cx}" cy="${cy}" r="${r}">${stops(list)}</radialGradient>`;
-
-  const TABLE_VIEW = [0, 0, 390, 560];
-  const svg = (view, fit, body) => `<svg viewBox="${view.join(' ')}" preserveAspectRatio="${fit}" aria-hidden="true">${body}</svg>`;
-  const table = (name, d, body, extra = '') => `<div class="layer" data-layer="${name}" data-d="${d}">${svg(TABLE_VIEW, 'xMidYMin slice', body)}${extra}</div>`;
+  /* where the picture has to end: above the words, or at the lower edge when the words stand beside it */
+  const textTop = (body, width, height) => !body ? height * .7 : body.offsetLeft > width * .5 ? height * .97 : body.offsetTop;
   const drawnFlame = (x, y, s) => `<g class="drawn-flame" transform="translate(${x} ${y}) scale(${s})"><g class="flame"><path d="M0-30C3-18 10-11 8-1C7 6-7 6-8-1C-10-11-2-17 0-30Z" fill="#FFC05C"/><ellipse cy="-2" rx="3" ry="7" fill="#FFF9E6"/></g></g>`;
 
   /* ================= 01: window over old Tbilisi =================
@@ -37,18 +30,18 @@ window.Scenes = (() => {
     return `<div class="stage night-stage" role="img" aria-label="საახალწლო ღამე: ფანჯრიდან ჩანს დათოვლილი თბილისი და მთაწმინდის ფუნიკულიორი, რაფაზე სანთელი ანთია">
       <div class="layer" data-layer="view" data-d="2.2">${img('night-view')}<div class="funicular"><div class="carriage"><img src="art/funicular.webp" alt="" draggable="false"></div></div><canvas class="snow-canvas"></canvas></div>
       <div class="layer" data-layer="sill" data-d="1.05">${img('night-sill')}${img('night-glow', 'warmth')}<svg class="pic drawn" viewBox="-12 -32 24 36" aria-hidden="true">${drawnFlame(0, 0, 1)}</svg></div>
-      <div class="candle-glow"></div><div class="night-fade"></div><div class="stage-dark"></div></div>`;
+      <div class="candle-glow"></div><div class="sink"></div><div class="stage-dark"></div><div class="hood"></div></div>`;
   }
 
   /* the next room is fetched while the first one is being looked at */
-  const fetchTable = () => ['table-floor', 'table-legs'].forEach(name => { new Image().src = `art/${name}.webp`; });
+  const fetchTable = () => ['table-floor', 'table-legs', 'table-valance'].forEach(name => { new Image().src = `art/${name}.webp`; });
 
   /* Starts the living parts. Returns { host, stage, flame, glow, seen }. */
   function mountNight(root) {
     const host = root.querySelector('.night-stage'), body = root.querySelector('.body'), $ = sel => host.querySelector(sel);
     /* The candle always stands just above the text; on short screens the sill rises in front of the view so that the mountain stays in sight. */
     const fit = ({ width, height }) => {
-      const text = body ? body.offsetTop : height * .7, unit = width / 390, scale = Math.max(width / NIGHT.w * 1.04, (text + 6) / NIGHT.tray), rise = text + 6 - NIGHT.tray * scale;
+      const text = textTop(body, width, height), unit = width / 390, scale = Math.max(width / NIGHT.w * 1.04, (text + 6) / NIGHT.tray), rise = text + 6 - NIGHT.tray * scale;
       const lift = rise > -70 * unit ? 0 : Math.max(170 * scale, Math.min(280 * scale, -26 * unit - rise));
       host.style.setProperty('--text-top', text + 'px');
       return { scale, unit, left: (width - NIGHT.w * scale) / 2, top: rise + lift, front: -lift };
@@ -94,46 +87,34 @@ window.Scenes = (() => {
       if (!animate) { dark.style.opacity = 0; return; }
       if (!first) { gsap.to(dark, { opacity: 0, duration: .5, ease: 'power1.out' }); return; }
       gsap.timeline()
-        .fromTo(stage.cam, { z: .13, y: 10 }, { z: 0, y: 0, duration: 4.2, ease: 'power2.out' }, 0)
-        .to(dark, { opacity: .5, duration: .7, ease: 'power1.out' }, 0)
-        .to(flame, { grow: 1, duration: 1.5, ease: 'elastic.out(1, .55)' }, .55)
-        .to(dark, { opacity: 0, duration: 1.9, ease: 'power2.out' }, .7);
+        .fromTo(stage.cam, { z: .13, y: 10 }, { z: 0, y: 0, duration: 3.2, ease: 'power2.out' }, 0)
+        .to(dark, { opacity: .45, duration: .5, ease: 'power1.out' }, 0)
+        .to(flame, { grow: 1, duration: 1.3, ease: 'elastic.out(1, .6)' }, .35)
+        .to(dark, { opacity: 0, duration: 1.4, ease: 'power2.out' }, .5);
     });
   }
 
-  /* The camera sinks past the sill while the tablecloth rises over the whole screen. */
+  /* The eyes sink below the sill, the shadow of the table edge passes before them. The next room opens out of that dark (emerge). */
   function descend(night, screen, then) {
     Motion.leave(tl => {
-      const cloth = Cloth.begin(screen.getBoundingClientRect());
-      tl.to(night.stage.cam, { z: .3, y: 64, duration: 1.7, ease: 'power2.in' }, 0)
-        .to(screen.querySelectorAll('.body, .topbar'), { autoAlpha: 0, y: -26, duration: .6, ease: 'power2.in' }, 0)
-        .to(cloth, { edge: Cloth.covered(), duration: 1.75, ease: 'power2.inOut' }, .1);
+      tl.to(night.stage.cam, { z: .34, y: 96, duration: 1, ease: 'power2.in' }, 0)
+        .to(screen.querySelectorAll('.body, .topbar'), { autoAlpha: 0, y: -22, duration: .4, ease: 'power2.in' }, 0)
+        .to(night.host.querySelector('.hood'), { y: 0, duration: .9, ease: 'power2.in' }, .1);
     }, then);
   }
 
   /* ================= 02: under the table =================
      The owner's picture, cut into layers by tools/cut-table.js. All numbers are pixels of the original, 941 × 1672. */
-  const TABLE = { w: 941, h: 1672, floor: [0, 0, 941, 1440], legs: [0, 400, 941, 520], wick: [192, 887], plate: [573, 884], top: 410, low: 1172 };
+  const TABLE = { w: 941, h: 1672, floor: [0, 0, 941, 1440], legs: [36, 436, 869, 480], wick: [192, 887], plate: [573, 884], top: 410, low: 1172 };
   const LAMPS = [[425, 614], [457, 628], [733, 570], [740, 625], [822, 614], [487, 642], [764, 610], [240, 545]]; // out of focus, far behind
-
-  /* Plain drawn velvet edge for browsers without WebGL2; everyone else gets the moving cloth. */
-  function valance() {
-    let edge = 'M-120 -120H510V96', folds = '';
-    for (let x = 510, k = 0; x > -120; k++) {
-      const w = 58 + (k * 37 % 41), hem = 96 + (k * 5 % 7);
-      edge += `Q${n(x - w * .5)} ${n(hem + 20)} ${n(x - w)} ${n(hem)}`;
-      folds += `<path d="M${n(x - w * .92)} -120Q${n(x - w * .82)} 0 ${n(x - w * .9)} ${n(hem)}" stroke="#120206" stroke-width="13" fill="none"/><path d="M${n(x - w * .3)} -120Q${n(x - w * .2)} 0 ${n(x - w * .32)} ${n(hem + 8)}" stroke="#8A1428" stroke-width="7" opacity=".7" fill="none"/>`;
-      x -= w;
-    }
-    return table('valance', .9, `<filter id="n-soft3" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="3"/></filter><clipPath id="t-hem"><path d="${edge}Z"/></clipPath><g clip-path="url(#t-hem)"><path d="${edge}Z" fill="#3E0813"/><g filter="url(#n-soft3)">${folds}</g></g>`);
-  }
 
   function tableScene() {
     const img = name => `<img class="pic" src="art/${name}.webp" alt="" draggable="false">`;
     return `<div class="stage table-stage" role="img" aria-label="მაგიდის ქვეშ: ძველი ხალიჩა, ყურძნით სავსე ფაიფურის თეფში და ფარანი, რომელშიც სანთელი ანთია">
       <div class="layer" data-layer="floor" data-d="1.4">${img('table-floor')}<div class="dim"></div><canvas class="gleams"></canvas><svg class="pic drawn" viewBox="-12 -32 24 36" aria-hidden="true">${drawnFlame(0, 0, 1)}</svg></div>
-      <div class="layer" data-layer="legs" data-d="1.12">${img('table-legs')}</div>${GL.supported ? '' : valance()}
-      <div class="candle-glow"></div><canvas class="motes"></canvas><div class="table-fade"></div><div class="stage-dark"></div></div>`;
+      <div class="layer" data-layer="legs" data-d="1.12">${img('table-legs')}</div>
+      <div class="candle-glow"></div><canvas class="motes"></canvas><div class="sink"></div>
+      <div class="layer" data-layer="valance" data-d=".78"><div class="valance"><img src="art/table-valance.webp" alt="" draggable="false"></div></div><div class="stage-dark"></div></div>`;
   }
 
   /* a canvas that always has the size of the stage; pad: how far it reaches beyond it */
@@ -183,11 +164,11 @@ window.Scenes = (() => {
 
   function mountTable(root) {
     const host = root.querySelector('.table-stage'), body = root.querySelector('.body'), $ = sel => host.querySelector(sel);
-    /* The carpet ends just above the text; on tall screens the room grows a little, so that the dark above it does not get empty. */
+    /* The carpet ends just above the text. On tall screens the room grows a little; the velvet edge hangs from the top and takes a fifth of the height at most. */
     const fit = ({ width, height }) => {
-      const text = body ? body.offsetTop : height * .7, room = text - Cloth.hemY(height), snug = width / TABLE.w * 1.06;
-      const scale = Math.max(snug, Math.min(snug * 1.05, room * .86 / (TABLE.low - TABLE.top)));
-      host.style.setProperty('--text-top', text + 'px');
+      const text = textTop(body, width, height), hem = width * 1.14 * 400 / 1018, most = Math.min(hem, height * .205), snug = width / TABLE.w * 1.06;
+      const scale = Math.max(snug, Math.min(snug * 1.12, (text - most) / (TABLE.low - TABLE.top)));
+      host.style.setProperty('--text-top', text + 'px'); host.style.setProperty('--hang', most - hem + 'px');
       return { scale, unit: width / 390, left: (width - TABLE.w * scale) / 2, top: text - TABLE.low * scale, front: 0 };
     };
     const stage = Stage.mount(host, { view: [0, 0, TABLE.w, TABLE.h], fit }), floor = $('[data-layer="floor"]'), glow = $('.candle-glow'), dim = $('.dim'), [wx, wy] = TABLE.wick;
@@ -200,29 +181,21 @@ window.Scenes = (() => {
     gleams(stage, $('.gleams'), flame); motes(stage, $('.motes'));
     stage.every((t, dt, light) => { const lit = flame.grow * light; dim.style.opacity = Math.min(.9, Math.max(0, (.98 - lit) * 1.6)).toFixed(3); glow.style.opacity = Math.min(1, lit * lit * .7).toFixed(3); });
     const seen = Promise.all([...host.querySelectorAll('img')].map(i => i.decode().catch(() => {})));
-    return { host, stage, flame, glow, seen, lamp: () => stage.toCss(wx, wy - 30) };
+    return { host, stage, flame, glow, seen };
   }
 
-  /* Coming out below the cloth: it keeps rising and settles as the valance. */
+  /* Out of the dark: the velvet edge slides up past the eyes, the lantern catches, the room settles. */
   function emerge(table, screen, fromAbove) {
-    const scene = screen.querySelector('.scene'), text = screen.querySelectorAll('.body > *');
-    if (fromAbove) {
-      screen.style.animation = 'none';
-      Cloth.hang(screen, scene, { settled: false, lamp: table.lamp });
-      gsap.timeline({ onComplete: () => Cloth.settle() })
-        .fromTo(table.stage.cam, { y: -66, z: .24 }, { y: 0, z: 0, duration: 2.6, ease: 'power3.out' }, .1)
-        .to(Cloth.state, { edge: Cloth.restEdge(), room: 0, wind: 1, duration: 1.9, ease: 'power3.inOut' }, .05)
-        .from(text, { autoAlpha: 0, y: 16, duration: .8, stagger: .14, ease: 'power2.out', clearProps: 'opacity,visibility,transform' }, 1.1);
-      return;
-    }
-    const animate = !Motion.calm && window.gsap && !document.hidden;
-    const hang = late => {
-      Cloth.hang(screen, scene, { lamp: table.lamp });
-      if (animate) gsap.from(Cloth.state, { edge: Cloth.restEdge() + (late ? 90 : 420), duration: 1.5, ease: 'power3.out' });
-    };
-    if (Cloth.ready()) hang(false);
-    else Cloth.load().then(ok => { if (ok && screen.isConnected) hang(true); });
-    Motion.enter(text, { stagger: .12 });
+    const text = screen.querySelectorAll('.body > *'), animate = !Motion.calm && window.gsap && !document.hidden;
+    if (!animate) return;
+    if (!fromAbove) { Motion.enter(text); return; }
+    screen.style.animation = 'none';
+    table.flame.grow = .3;
+    gsap.timeline()
+      .fromTo(table.stage.cam, { y: -58, z: .2 }, { y: 0, z: 0, duration: 1.7, ease: 'power3.out' }, 0)
+      .fromTo(table.host.querySelector('.valance'), { yPercent: 92, scale: 1.5 }, { yPercent: 0, scale: 1, duration: 1.35, ease: 'power3.out', clearProps: 'transform' }, 0)
+      .to(table.flame, { grow: 1, duration: 1, ease: 'power2.out' }, .1)
+      .from(text, { autoAlpha: 0, y: 12, duration: .55, stagger: .08, ease: 'power2.out', clearProps: 'opacity,visibility,transform' }, .45);
   }
 
   /* Towards the plate, until the grapes fill the dark. */
@@ -230,14 +203,14 @@ window.Scenes = (() => {
     const { width, height } = table.stage.box(), [px, py] = table.stage.toCss(...TABLE.plate), unit = width / 390;
     const x = (px - width * .5) * 1.4 / unit, y = (py - height * .46) * 1.4 / unit;   // brings the middle of the plate to the middle of the screen
     Motion.leave(tl => {
-      tl.to(screen.querySelectorAll('.body, .topbar'), { autoAlpha: 0, duration: .45, ease: 'power1.in' }, 0)
-        .to(table.stage.cam, { x, y, duration: 1.45, ease: 'power2.inOut' }, 0)
-        .to(table.stage.cam, { z: .94, duration: 1.45, ease: 'power2.in' }, 0)
-        .to(table.host.querySelector('.table-fade'), { opacity: 0, duration: .8, ease: 'power1.in' }, .3)
-        .to(table.host.querySelector('.stage-dark'), { opacity: 1, duration: .55, ease: 'power1.in' }, .92);
-      if (Cloth.active()) tl.to(Cloth.state, { edge: '-=260', duration: 1.1, ease: 'power2.in' }, 0);
+      tl.to(screen.querySelectorAll('.body, .topbar'), { autoAlpha: 0, duration: .35, ease: 'power1.in' }, 0)
+        .to(table.stage.cam, { x, y, duration: 1.1, ease: 'power2.inOut' }, 0)
+        .to(table.stage.cam, { z: .94, duration: 1.1, ease: 'power2.in' }, 0)
+        .to(table.host.querySelector('.valance'), { yPercent: -110, duration: .6, ease: 'power2.in' }, 0)
+        .to(table.host.querySelector('.sink'), { opacity: 0, duration: .6, ease: 'power1.in' }, .2)
+        .to(table.host.querySelector('.stage-dark'), { opacity: 1, duration: .4, ease: 'power1.in' }, .7);
     }, then);
   }
 
-  return { sheet, nightScene, mountNight, ignite, descend, tableScene, mountTable, emerge, approach };
+  return { sheet, textTop, nightScene, mountNight, ignite, descend, tableScene, mountTable, emerge, approach };
 })();

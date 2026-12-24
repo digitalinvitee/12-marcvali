@@ -6,17 +6,17 @@ window.Lentils = (() => {
   const SIZES = [18.6, 17, 14.7, 14.6, 16.3, 14.2, 14.4, 13.6, 15.8, 13.6, 13.6, 13.3, 13.7, 11.8, 10, 12, 12.6, 11.8, 12, 12.5], TILE = 96, REACH = 40;   // art/lentils.webp
   const SHARP = 0, FALLING = 1, FAR = 2, LYING = 3, MOST = 420, PAD = 24;   // the layers move a little, so the canvases are wider than the screen
   const rand = (a, b) => a + Math.random() * (b - a), bell = () => (Math.random() + Math.random() + Math.random()) / 1.5 - 1, clamp = v => Math.max(0, Math.min(1, v)), ease = v => { v = clamp(v); return v * v * (3 - 2 * v); };
-  const pictures = ['lentil-room', 'lentil-bowl', 'lentil-heap', 'lentils'];
+  const pictures = ['lentil-room', 'lentil-bowl', 'lentil-heap', 'lentils'], painted = (window.LENTIL_FILES || []).map(file => `assets/lentils/${file}`);   // the owner's single lentils, listed by tools/icons.js
 
   /* the pictures are fetched while the last wish is being written */
-  const load = () => pictures.forEach(name => { new Image().src = `art/${name}.webp`; });
+  const load = () => [...pictures.map(name => `art/${name}.webp`), ...painted].forEach(src => { new Image().src = src; });
 
   function scene() {
     const img = name => `<img class="pic" src="art/${name}.webp" alt="" draggable="false">`;
     return `<div class="stage lentil-stage" aria-label="გადაუსვი თითი ოსპს">
       <div class="layer" data-d="1.5">${img('lentil-room')}<canvas class="gleams" data-far></canvas></div>
       <div class="layer" data-d="1.15">${img('lentil-bowl')}<canvas class="gleams" data-near></canvas></div>
-      <div class="candle-glow"></div><div class="table-fade"></div></div>`;
+      <div class="candle-glow"></div><div class="sink"></div></div>`;
   }
 
   /* Returns { pour, dissolve }. onTouch is called whenever a finger moves lentils. */
@@ -24,7 +24,7 @@ window.Lentils = (() => {
     const host = root.querySelector('.lentil-stage'), body = root.querySelector('.body'), $ = sel => host.querySelector(sel);
     /* The bowl stands just above the text and is always seen whole. */
     const fit = ({ width, height }) => {
-      const text = body ? body.offsetTop : height * .7, scale = Math.max(width / (VIEW.w - 8), Math.min(width * .87 / BOWL.outer, (text - 40) / 330));
+      const text = Scenes.textTop(body, width, height), scale = Math.max(width / (VIEW.w - 8), Math.min(width * .87 / BOWL.outer, (text - 40) / 330));
       host.style.setProperty('--text-top', text + 'px');
       return { scale, unit: width / 390, left: width / 2 - BOWL.x * scale, top: text - VIEW.tray * scale, front: 0 };
     };
@@ -43,15 +43,15 @@ window.Lentils = (() => {
       const i = Math.floor(Math.random() * SIZES.length), l = { i, k: rand(.74, .9), x, z, h, vx, vz, vh, g, a: rand(-.5, .5), va: rand(-1.1, 1.1), f: rand(0, 6), vf: rand(1.5, 4.5), still: false, out: false, hops: 0, age: 0, life: rand(4, 8.5), luck: Math.random(), up: 0, lie: 0, bed: 0 };
       list.push(l); return l;
     }
-    const fall = () => { const x = BOWL.x + bell() * 118, h = rand(395, 470); drop(x, rand(-8, 130), h, (BOWL.x - x) * .1 + rand(-6, 6), 0, -rand(40, 80), 155); };
+    const fall = () => { const x = BOWL.x + bell() * 156, h = rand(395, 500); drop(x, rand(-8, 130), h, (BOWL.x - x) * .1 + rand(-7, 7), 0, -rand(30, 110), rand(165, 215)); };
     const gush = () => { const x = bell() * 46, to = bell() * 165; drop(BOWL.x + x, rand(0, 40), rand(400, 520), to - x, rand(-10, 100), -rand(260, 380), 420); };   // the stream opens towards the bowl
 
     function step(dt) {
       time += dt;
-      const wave = 9.5 + 4.5 * Math.sin(time * .7) + 2.5 * Math.sin(time * 1.9);   // the hand above does not pour evenly
+      const wave = 17 + 7 * Math.sin(time * .7) + 4 * Math.sin(time * 1.9);   // the hand above does not pour evenly
       if (rise.v === 0 && !pouring) for (due += wave * dt; due > 1; due--) fall();
       for (let n = Math.min(queue, Math.ceil(dt * 190)); n > 0; n--, queue--) gush();
-      for (dueFar += dt * 4.5; dueFar > 1; dueFar--) distant.push({ i: Math.floor(Math.random() * SIZES.length), x: rand(20, 392), y: rand(-190, -120), v: rand(34, 60), k: rand(.42, .78), a: rand(-.5, .5), f: rand(0, 6), vf: rand(1, 3) });
+      for (dueFar += dt * (pouring ? 26 : 9); dueFar > 1; dueFar--) distant.push({ i: Math.floor(Math.random() * SIZES.length), x: rand(20, 392), y: rand(-190, -120), v: rand(34, 60), k: rand(.42, .78), a: rand(-.5, .5), f: rand(0, 6), vf: rand(1, 3) });
       for (let n = distant.length - 1; n >= 0; n--) { const l = distant[n]; l.v += 90 * dt; l.y += l.v * dt; l.f += l.vf * dt; if (l.y > 400) distant.splice(n, 1); }
 
       for (const l of list) {
@@ -118,15 +118,34 @@ window.Lentils = (() => {
     const flat = (ctx, light, x, y, w, h, alpha) => { const s = stage.scale(), [cx, cy] = spot(x, y); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalAlpha = alpha; ctx.drawImage(light, cx - w * s, cy - h * s, w * 2 * s, h * 2 * s); };
     /* lying lentils are lit from above and dark where they touch the others */
     let sheet = null, edge = null;
+    /* the owner's own lentils take the places of the cut ones: sharp, falling (drawn out along the fall) and far (soft) */
+    function sprites() {
+      const own = painted.map(src => Object.assign(new Image(), { src }));
+      return Promise.all(own.map(p => p.decode())).then(() => {
+        const sheet = document.createElement('canvas'), g = sheet.getContext('2d'), soft = document.createElement('canvas'), s = soft.getContext('2d'); sheet.width = SIZES.length * TILE; sheet.height = TILE * 3; soft.width = soft.height = 20;
+        SIZES.forEach((_, i) => {
+          const p = own[i % own.length], k = REACH * 2 / Math.max(p.naturalWidth, p.naturalHeight), w = p.naturalWidth * k, h = p.naturalHeight * k, x = (i + .5) * TILE - w / 2, y = TILE / 2 - h / 2;
+          g.globalAlpha = 1; g.drawImage(p, x, y, w, h);
+          g.globalAlpha = .3; for (let n = -3; n <= 3; n++) g.drawImage(p, x, TILE + y + n * 2, w, h);
+          g.globalAlpha = 1; s.clearRect(0, 0, 20, 20); s.drawImage(p, 10 - w * .105, 10 - h * .105, w * .21, h * .21); g.drawImage(soft, i * TILE, TILE * 2, TILE, TILE);
+        });
+        return sheet;
+      });
+    }
+    let source = atlas;
     function prepare() {
       const w = SIZES.length * TILE; sheet = document.createElement('canvas'); sheet.width = w; sheet.height = TILE * 4;
-      const g = sheet.getContext('2d'); g.drawImage(atlas, 0, 0, w, TILE, 0, TILE * 3, w, TILE); g.globalCompositeOperation = 'source-atop';
+      const g = sheet.getContext('2d'); g.drawImage(source, 0, 0, w, TILE, 0, TILE * 3, w, TILE); g.globalCompositeOperation = 'source-atop';
       const r = g.createLinearGradient(0, TILE * 3 + 8, 0, TILE * 4 - 8); r.addColorStop(0, 'rgba(255,222,160,.2)'); r.addColorStop(.34, 'rgba(255,200,130,0)'); r.addColorStop(.52, 'rgba(66,22,6,0)'); r.addColorStop(1, 'rgba(48,14,4,.78)');
-      g.fillStyle = r; g.fillRect(0, TILE * 3, w, TILE); g.globalCompositeOperation = 'source-over'; g.drawImage(atlas, 0, 0);
+      g.fillStyle = r; g.fillRect(0, TILE * 3, w, TILE); g.globalCompositeOperation = 'source-over'; g.drawImage(source, 0, 0);
+      const whole = document.createElement('canvas'); whole.width = w; whole.height = TILE * 4; whole.getContext('2d').drawImage(sheet, 0, 0);
+      g.globalCompositeOperation = 'overlay';
+      SIZES.forEach((_, i) => { g.fillStyle = ['rgba(255,206,96,.34)', 'rgba(214,120,30,.16)', 'rgba(255,184,72,.5)', 'rgba(150,74,20,.18)', 'rgba(255,226,150,.4)'][i % 5]; g.fillRect(i * TILE, 0, TILE, TILE * 4); });
+      g.globalCompositeOperation = 'destination-in'; g.drawImage(whole, 0, 0); g.globalCompositeOperation = 'source-over';
       edge = document.createElement('canvas'); edge.width = 1018; edge.height = 190; const e = edge.getContext('2d'); e.scale(2, 2); e.translate(0, -VIEW.bowl[1]); e.beginPath();
       for (let x = -198; x <= 198; x += 6) e.lineTo(BOWL.x + x, BOWL.y + 21.8 * Math.sqrt(1 - (x / BOWL.rx) ** 2)); e.lineTo(BOWL.x + 180, 407); e.lineTo(BOWL.x - 180, 407); e.clip(); e.drawImage(bowl, ...VIEW.bowl);
     }
-    const facing = f => .62 + .38 * Math.abs(Math.cos(f));
+    const facing = f => .36 + .64 * Math.abs(Math.cos(f)), flash = l => Math.max(0, Math.cos(l.f * 2 - 1.1 - l.luck)) ** 10;
 
     /* the photographed heap, growing under the single lentils that cover it */
     const [hx, hy, hw, hh] = VIEW.heap, base = hy + hh;
@@ -155,7 +174,11 @@ window.Lentils = (() => {
           const Y = y - k * k * (150 + l.luck * 190), X = l.x + Math.sin(k * 5 + l.luck * 20) * 16 * k + (l.x - BOWL.x) * k * .35;   // it lifts off and becomes light
           put(ctx, l, SHARP, X, Y, l.k * (1 - .72 * k), facing(l.f + k * 6), 1, 1 - ease(k * 1.5));
           ctx.globalCompositeOperation = 'lighter'; flat(ctx, spark, X, Y, 15 * (1 - .5 * k), 15 * (1 - .5 * k), ease(k * 4) * (1 - ease(k * 1.4 - .4))); ctx.globalCompositeOperation = 'source-over';
-        } else put(ctx, l, l.vh < -290 ? FALLING : SHARP, l.x, y, l.k * (1 + clamp((l.h - 90) / 400) * .26), facing(l.f), 1, 1);
+        } else {
+          const k = l.k * (1 + clamp((l.h - 90) / 400) * .26), row = l.vh < -290 ? FALLING : SHARP, shines = flash(l) * light;
+          put(ctx, l, row, l.x, y, k, facing(l.f), 1, 1);
+          if (shines > .06) { ctx.globalCompositeOperation = 'lighter'; put(ctx, l, row, l.x, y, k, facing(l.f), 1, shines * .75); ctx.globalCompositeOperation = 'source-over'; }
+        }
       }
       if (open) brim(ctx);
       ctx.globalCompositeOperation = 'lighter';                    // the flame plays on the brass, and the sealed bowl begins to shine
@@ -165,12 +188,40 @@ window.Lentils = (() => {
       glow.style.opacity = Math.min(1, light * light * .8 + rise.v * .2).toFixed(3);
     }
 
+    /* ---------- the shower: only while the wishes are being sealed, over the whole screen and in front of the words ----------
+       near: from 0 (among the others) to 1 (right before the eyes: large, soft and fast) */
+    let rain = null;
+    function shower(count) {
+      const page = host.closest('.screen'), canvas = document.createElement('canvas'), W = page.clientWidth, H = Math.min(page.clientHeight, innerHeight);
+      canvas.className = 'shower'; canvas.setAttribute('aria-hidden', 'true'); canvas.style.height = H + 'px'; canvas.width = W * dpr; canvas.height = H * dpr; page.append(canvas);
+      const drops = Array.from({ length: count }, (_, n) => {
+        const near = n % 7 === 0 ? rand(.6, 1) : n % 3 === 0 ? rand(.25, .5) : rand(0, .2);
+        return { i: Math.floor(Math.random() * SIZES.length), near, x: rand(-.04, 1.04) * W, y: -40 - near * 130, vx: rand(-16, 16) * (1 + near), v: rand(60, 260) * (1 + near), g: 620 * (1 + near * 1.1), wait: rand(0, 1) ** .85 * 1.9, a: rand(0, 6), va: rand(-2.4, 2.4), f: rand(0, 6), vf: rand(3, 8), luck: Math.random() };
+      }).sort((p, q) => p.near - q.near);
+      rain = { canvas, ctx: canvas.getContext('2d'), W, H, drops, age: 0 };
+    }
+    function pourRain(dt, light) {
+      const { canvas, ctx, W, H, drops } = rain, unit = Math.min(1.25, W / 390); rain.age += dt;
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); if (!sheet) return;
+      let left = 0;
+      for (const l of drops) {
+        if (rain.age < l.wait) { left++; continue; }
+        if (l.y > H + 160) continue; left++;
+        l.v += l.g * dt; l.y += l.v * dt; l.x += l.vx * dt; l.a += l.va * dt; l.f += l.vf * dt;
+        const z = SIZES[l.i] * unit * (.74 + l.near * 3.1) / REACH * dpr, c = Math.cos(l.a), n = Math.sin(l.a), wide = facing(l.f), row = l.near > .22 ? FAR : l.v > 420 ? FALLING : SHARP, shines = flash(l) * light;
+        const paint = alpha => { ctx.globalAlpha = alpha; ctx.setTransform(c * z * wide, n * z * wide, -n * z, c * z, l.x * dpr, l.y * dpr); ctx.drawImage(sheet, l.i * TILE, row * TILE, TILE, TILE, -TILE / 2, -TILE / 2, TILE, TILE); };
+        paint(1 - l.near * .22); if (shines > .08) { ctx.globalCompositeOperation = 'lighter'; paint(shines * .6); ctx.globalCompositeOperation = 'source-over'; }
+      }
+      if (!left) { canvas.remove(); rain = null; }
+    }
+
     atlas.src = 'art/lentils.webp'; mountain.src = 'art/lentil-heap.webp';
     const ready = Promise.all([atlas, mountain, bowl].map(p => p.decode().catch(() => {})));
+    const own = painted.length ? sprites().then(made => { source = made; sheet = null; }).catch(() => {}) : null;   // a missing picture leaves the cut lentils in place
     for (let n = 0; n < 200; n++) step(.05);                         // they have been falling for a while when the screen opens
     if (Motion.calm) {
       const still = () => host.isConnected && draw(1, 1);
-      ready.then(still); new ResizeObserver(still).observe(host);
+      ready.then(() => own).then(still); new ResizeObserver(still).observe(host);
       return { pour() {}, dissolve() {} };
     }
 
@@ -184,10 +235,10 @@ window.Lentils = (() => {
     ['pointerup', 'pointercancel'].forEach(type => host.addEventListener(type, () => { finger.on = false; }));
     stage.every((t, dt, light) => {
       if (finger.on && !pouring) { stir(dt); finger.vx *= .85; finger.vy *= .85; }
-      step(dt); draw(t, light);
+      step(dt); draw(t, light); if (rain) pourRain(dt, light);
     });
     return {
-      pour(count = 330) { pouring = true; finger.on = false; queue = count; },
+      pour(count = 330) { pouring = true; finger.on = false; queue = count; shower(230); },
       dissolve: (duration = 1.9) => gsap.to(rise, { v: 1, duration, ease: 'power1.inOut' }),
       _peek: () => ({ list, distant, heap, rise })
     };

@@ -2,6 +2,7 @@
 window.Motion = {
   calm: matchMedia('(prefers-reduced-motion: reduce)').matches,
   busy: false,
+  T: { press: .15, small: .28, page: .48, scene: 1 },   // seconds; the same lengths as in css/tokens.css
 
   /* Plays an exit animation once, then navigates. build(tl) fills a GSAP timeline. */
   leave(build, then) {
@@ -16,13 +17,13 @@ window.Motion = {
     // a throttled tab must never trap the user on a half-finished transition
     setTimeout(() => finish(true), tl.duration() * 1000 + 1200);
   },
-  /* Called when the user navigates away in the middle of a transition. */
-  cancel() { this.stop?.(); },
+  /* Called on every change of page: a transition that was cut short ends, and no movement of the old page goes on unseen. */
+  cancel() { this.stop?.(); window.gsap?.globalTimeline.clear(); },
 
   /* Staggered entrance; content is already in place when motion is off. */
   enter(targets, vars = {}) {
     if (this.calm || !window.gsap || document.hidden) return null;
-    return gsap.from(targets, { autoAlpha: 0, y: 14, duration: .7, ease: 'power2.out', stagger: .08, clearProps: 'opacity,visibility,transform', ...vars });
+    return gsap.from(targets, { autoAlpha: 0, y: 12, duration: .5, ease: 'power2.out', stagger: .06, clearProps: 'opacity,visibility,transform', ...vars });
   }
 };
 

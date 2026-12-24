@@ -1,28 +1,55 @@
-/* Design tokens: 12 მარცვალი */
+/* Design tokens: 12 მარცვალი. Every colour, size and duration of the app is named here. */
 /* Letters only: numerals and ₾ always come from the text serif. */
 @font-face { font-family: "GL Kupiura"; src: url("../fonts/gl-kupiura.ttf") format("truetype"); font-display: swap; unicode-range: U+20-2F, U+3A-3F, U+10D0-10FF; }
 
 :root {
-  --plum-950: #170E19;
-  --plum-900: #281727;
-  --burgundy: #542239;
-  --gold: #CAA76B;
-  --ivory: #F7F0E5;
-  --sage: #819077;
-  --rose: #B8A7B0;
-  --ink: #241722;
-  --cream: #EDE1D2;
+  /* ---- palette ---- */
+  --plum-black: #130C16;
+  --aubergine: #211321;
+  --plum: #2A182A;
+  --burgundy: #691D2D;
+  --wine: #48121F;
+  --gold: #D5AF70;
+  --champagne: #E8D2A1;
+  --ivory: #F5EBDD;
+  --rose: #B58F91;
 
-  /* accessible derivatives for text on light surfaces */
-  --gold-ink: #755622;
-  --sage-ink: #525E49;
-  --ink-soft: #5F4D5A;
+  /* derived, for reading: 7:1 or better on their own ground */
+  --night-text: #F5EBDD;
+  --night-soft: #D8C5B4;
+  --paper-text: #2A182A;
+  --paper-soft: #644A52;
+  --paper-gold: #7A5620;
 
+  /* ---- type ----
+     Two voices. A language chooses its own pair and rhythm; nothing else in the app names a font. */
   --display: "GL Kupiura", "Noto Serif Georgian", "Sylfaen", serif;
   --serif: "Noto Serif Georgian", "Sylfaen", serif;
+  --display-leading: 1.42;
+  --display-tracking: 0;
 
+  --t-hero: min(8.2cqw, 2rem);
+  --t-title: 1.25rem;
+  --t-action: clamp(1.0625rem, 5.5cqw, 1.1875rem);
+  --t-quiet: clamp(1rem, 4.9cqw, 1.0625rem);
+  --t-wish: clamp(1.25rem, 6cqw, 1.4375rem);
+  --t-text: 1.0625rem;
+  --t-fact: 1rem;
+  --t-note: .9375rem;
+
+  /* ---- space ---- */
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
   --vvh: 100dvh;
+
+  /* ---- motion ---- the same four lengths are in js/core3d.js as Motion.T */
+  --t-press: 150ms;
+  --t-small: 280ms;
+  --t-page: 480ms;
+  --ease: cubic-bezier(.22, .7, .28, 1);
 }
+/* The Georgian letters of GL Kupiura have no Latin partner. An English page speaks with the Latin of the text serif until a display font is chosen. */
+:root:lang(en) { --display: "Noto Serif Georgian", Georgia, serif; --display-leading: 1.22; --display-tracking: -.01em; }
