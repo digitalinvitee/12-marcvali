@@ -7,8 +7,8 @@ window.UI = {
   esc: s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
   soundButton: () => `<button class="icon-btn" data-action="sound" aria-pressed="${Sound.enabled()}" aria-label="${Sound.enabled() ? 'მუსიკის გამორთვა' : 'მუსიკის ჩართვა'}">${Icons.ui(Sound.enabled() ? 'sound' : 'mute')}</button>`,
   /* a page without a way back carries the name instead */
-  topbar: (back, float = false) => `<header class="topbar${float ? ' float' : ''}">
-    ${back ? `<a class="icon-btn" href="#${back}" aria-label="უკან">${Icons.ui('back')}</a>` : `<span class="brand">${T.brand}</span>`}${window.UI.soundButton()}</header>`,
+  topbar: (back, float = false, word = '') => `<header class="topbar${float ? ' float' : ''}">
+    ${back ? `<a class="icon-btn${word && ' worded'}" href="#${back}" data-up ${word ? '' : 'aria-label="უკან"'}>${Icons.ui('back')}${word && `<span>${word}</span>`}</a>` : `<span class="brand">${T.brand}</span>`}${window.UI.soundButton()}</header>`,
   /* The main action of a page: the wax seal and the words. Everything else is a quiet line of words, some with a sign. */
   sign: (label, attrs, tag = 'a') => `<${tag} class="sign" ${attrs}>${UI.seal()}<span>${label}</span></${tag}>`,
   link: (label, attrs, { icon = '', tag = 'a' } = {}) => `<${tag} class="link" ${attrs}>${icon && Icons.ui(icon)}<span>${label}</span></${tag}>`,
@@ -22,6 +22,27 @@ window.UI = {
     stage.every((t, dt, light) => { const lit = flame.grow * light; gleam.style.opacity = Math.min(1, lit * lit * .85).toFixed(3); });
   },
   berry: (i, state) => `<span class="dot ${state}" style="--col:${Art.SPOTS[i][6] % 3}; --row:${Math.floor(Art.SPOTS[i][6] / 3)}" aria-hidden="true"></span>`,
+  /* the four rooms of the app. They stand under every page of the year, and never under the night, the lentils or a page for writing. */
+  nav: current => `<nav class="nav" aria-label="მთავარი ნავიგაცია">${[['dashboard', 'home', 'home'], ['wishes', 'wishes', 'wishes'], ['journal', 'book', 'journal'], ['profile', 'profile', 'profile']]
+    .map(([route, icon, name]) => `<a href="#${route}"${route === current ? ' aria-current="page"' : ''}>${Icons.ui(icon)}<span>${T.tabs[name]}</span></a>`).join('')}</nav>`,
+  /* numbers said in one breath, not in boxes */
+  facts: list => `<div class="facts">${list.map(([n, word]) => `<div><b>${n}</b><span class="caption">${word}</span></div>`).join('')}</div>`,
+  heading: (title, lead = '') => `<div><h1 class="headline">${title}</h1>${lead && `<p class="lead">${lead}</p>`}</div>`,
+  /* the words of a wish: once sealed, always the ones that were sealed */
+  words: w => Store.isSealed() && w.sealedText || w.text,
+  /* empty, draft, none, progress or done: a key of T.status */
+  status: id => { const w = Store.wish(id); return w ? w.status : Store.draft(id) ? 'draft' : 'empty'; },
+  /* Text that is saved by itself: a moment after the last key, and at the latest when the page is left. */
+  keeper(save, pause = 400) {
+    let timer = 0, dirty = false;
+    const flush = () => { clearTimeout(timer); if (!dirty) return true; dirty = false; return save(); };
+    const hide = () => { if (document.hidden) flush(); };
+    document.addEventListener('visibilitychange', hide); addEventListener('pagehide', flush);
+    return {
+      flush, touch() { dirty = true; clearTimeout(timer); timer = setTimeout(flush, pause); }, drop() { dirty = false; clearTimeout(timer); },
+      stop() { document.removeEventListener('visibilitychange', hide); removeEventListener('pagehide', flush); if (!flush()) toast(T.saveFailed); }
+    };
+  },
   states: () => Store.IDS.map(id => { const w = Store.wish(id); return !w ? (Store.draft(id) ? 'draft' : 'empty') : w.status === 'done' ? 'done' : 'saved'; }),
 };
 
@@ -31,7 +52,7 @@ Screens.intro = () => {
   const table = 'შეძვერი მაგიდის ქვეშ';
   return {
     cls: 'night full photo lamplit',
-    html: `${UI.topbar('', true)}
+    html: `${UI.topbar(count || Store.isSealed() ? 'dashboard' : '', true, T.home.title)}
       <div class="scene">${Scenes.nightScene()}</div>
       <div class="body under">
         <h1 class="hero">წელიწადის ყველაზე<br>ჯადოსნურ ღამეს...</h1>
@@ -101,7 +122,7 @@ Screens.grapes = () => {
         ${Journey.begun() || resting ? UI.sign(T.resume.action, `href="#wishEditor/${Store.IDS[next]}" data-resume`) : ''}`;
   return {
     cls: 'night full lamplit',
-    html: `${UI.topbar(sealed ? 'dashboard' : 'underTable', true)}
+    html: `${count || sealed ? UI.topbar('dashboard', true, T.home.title) : UI.topbar('underTable', true)}
       <div class="scene vineyard"><div class="cluster-wrap">${Cluster.html(states, { interactive: true, months: T.months, active: next })}</div></div>
       <div class="body under">${words}
       </div>`,
@@ -140,13 +161,7 @@ Screens.grapes = () => {
         bunch?.nudge(i, .5);
         Cluster.approach(root, i, bunch, at => { App.carry = at && { grape: at }; go(sealed ? `wishDetail/${Store.IDS[i]}` : `wishEditor/${Store.IDS[i]}`); });
       };
-      grapes.forEach(g => {
-        const i = Number(g.dataset.month);
-        g.addEventListener('click', () => open(i));
-        g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(i); } });
-        ['pointerenter', 'focus'].forEach(type => g.addEventListener(type, () => { if (tip) tip.innerHTML = name(i); bunch?.hover(i, true); }));
-        ['pointerleave', 'blur'].forEach(type => g.addEventListener(type, () => { if (tip) tip.innerHTML = name(next); bunch?.hover(i, false); }));
-      });
+      Cluster.wire(root, open, (i, on) => { if (tip) tip.innerHTML = name(on ? i : next); bunch?.hover(i, on); });
       UI.$('[data-resume]', root)?.addEventListener('click', e => {
         Journey.freshen();
         if (e.ctrlKey || e.metaKey) return;

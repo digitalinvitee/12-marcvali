@@ -90,6 +90,7 @@ window.Sound = (() => {
   }
 
   const effects = {
+    step: t => bell(81, t, .05),
     save: t => { bell(86, t, .09); bell(93, t + .12, .05); },
     complete: t => [62, 69, 74, 78].forEach((n, i) => felt(space, n, t + i * .09, 3, .1)),
     lentils: t => { for (let i = 0; i < 34; i++) { const at = t + Math.pow(i / 34, 1.3) * 1.1 + Math.random() * .03; tone(space, hz(90 + Math.random() * 20), at, .05 + Math.random() * .06, .012 + Math.random() * .014, 'triangle', .002); } },

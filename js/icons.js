@@ -20,6 +20,7 @@ window.Icons = (() => {
     wishes: beads([3, 2, 1], 4.3, 9.2, 20.5, 8.1) + p('M24 15.500Q23.500 9.500 28.500 6.500') + p('M23.800 12.500Q20 6 11.500 8Q14.500 15 23.800 12.500Z', 'a'),
     book: p('M24 13.500Q16.500 8 6.500 9.500V36Q16.500 34.500 24 40Q31.500 34.500 41.500 36V9.500Q31.500 8 24 13.500Z', 't') + p('M24 13.500V40') + p('M12 17Q16 17 19 18.700M12 23.500Q16 23.500 19 25.200') + p('M31.500 11V24L34.500 21.500L37.500 23.500V10Z', 'a'),
     settings: p('M6 16H23.500M34.500 16H42M6 32H13.500M24.500 32H42') + c(29, 16, 5.3, 't') + c(19, 32, 5.3, 't') + c(29, 16, 1.6, 'a') + c(19, 32, 1.6, 'a'),
+    profile: c(24, 16.5, 8.3, 't') + p('M8.500 41Q9.500 28.500 24 28.500Q38.500 28.500 39.500 41Z', 't') + c(24, 35, 1.7, 'a'),
     share: tray + p('M24 31V8') + p('M15.500 16Q21 13.500 24 7.500Q27 13.500 32.500 16'),
     download: tray + p('M24 7.500V30.500') + p('M15.500 22.500Q21 25 24 31Q27 25 32.500 22.500'),
     link: p('M20 28L28 20') + p('M22.500 14.500L27.500 9.800Q32 6 37 10.500Q42 15.500 38.200 20.500L33.500 25.500') + p('M25.500 33.500L20.500 38.200Q16 42 11 37.500Q6 32.500 9.800 27.500L14.500 22.500'),
@@ -56,21 +57,25 @@ window.Icons = (() => {
      The name of the picture for every sign. A picture is used as soon as assets/icons/ready.js lists it (node tools/icons.js writes that list);
      until then, and also when a picture cannot be loaded, the drawn sign above stands in its place. ASSETS.md describes every picture. */
   const FILES = {
-    home: 'home', wishes: 'my-wishes', book: 'journal', settings: 'settings', sound: 'sound-on', mute: 'sound-off', back: 'back', next: 'next',
+    home: 'home', wishes: 'wishes', book: 'journal', profile: 'profile', settings: 'settings', sound: 'sound-on', mute: 'sound-off', back: 'back', next: 'next',
     share: 'share', download: 'download', link: 'copy-link', quill: 'edit', plus: 'add', remove: 'remove', restore: 'restore', flame: 'focus',
     board: 'vision-board', hourglass: 'year-review', moon: 'new-year-night', steps: 'action-plan', growth: 'progress'
   };
+  const EARLIER = { wishes: 'my-wishes' };   // a picture made under its first name is still welcome
   const monthFile = i => 'month-' + String(i + 1).padStart(2, '0');
 
   const drawn = (inner, cls) => `<svg class="ico ${cls}" viewBox="0 0 48 48" aria-hidden="true">${inner}</svg>`;
   const painted = (file, cls, key) => `<img class="ico ${cls}" src="assets/icons/${file}" width="64" height="64" alt="" aria-hidden="true" draggable="false" decoding="async" onerror="Icons.fallback(this, '${key}')">`;
-  const sign = (key, inner, cls) => { const file = window.ICON_FILES?.[key]; return file ? painted(file, cls, key) : drawn(inner, cls); };
+  const sign = (key, inner, cls) => { const file = window.ICON_FILES?.[key] || window.ICON_FILES?.[EARLIER[key]]; return file ? painted(file, cls, key) : drawn(inner, cls); };
   const byFile = Object.fromEntries([...Object.entries(FILES).map(([name, file]) => [file, UI[name]]), ...MONTHS.map((inner, i) => [monthFile(i), inner])]);
 
   return {
-    names: Object.keys(UI), files: Object.keys(byFile),
+    names: Object.keys(UI), files: Object.keys(byFile), earlier: Object.values(EARLIER),
     ui: (name, cls = '') => sign(FILES[name], UI[name], cls),
     month: (i, cls = 'orn') => sign(monthFile(i), MONTHS[i], cls),
+    /* a larger painted still life of a quiet page; until the owner's picture is in assets/pictures/ there is simply nothing in its place */
+    pictures: ['journal-open', 'month-key', 'year-story'],
+    picture(name) { const file = window.PICTURE_FILES?.[name]; return file ? `<img class="still" src="assets/pictures/${file}" width="800" height="600" alt="" draggable="false" decoding="async" onerror="this.remove()">` : ''; },
     fallback(img, key) { img.outerHTML = drawn(byFile[key], img.className.replace('ico', '').trim()); }
   };
 })();

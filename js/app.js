@@ -1,12 +1,18 @@
 /* Router and shared interactions. */
 window.go = route => { if (location.hash === '#' + route) App.render(); else location.hash = route; };
 
-window.toast = message => {
-  const el = document.getElementById('toast');
+/* undo: a function; the message then offers to take the last step back and stays a little longer */
+window.toast = (message, undo) => {
+  const el = document.getElementById('toast'), away = () => el.classList.remove('show', 'undo');
   el.textContent = message;
-  el.classList.add('show');
+  el.classList.add('show'); el.classList.toggle('undo', !!undo);
+  if (undo) {
+    const button = Object.assign(document.createElement('button'), { type: 'button', textContent: T.undo });
+    button.onclick = () => { away(); if (undo()) App.render(true); else toast(T.saveFailed); };
+    el.append(button);
+  }
   clearTimeout(window.toast.timer);
-  window.toast.timer = setTimeout(() => el.classList.remove('show'), 2800);
+  window.toast.timer = setTimeout(away, undo ? 8000 : 2800);
 };
 
 UI.dialog = (title, body, confirmLabel, onConfirm) => {
@@ -40,7 +46,10 @@ window.App = {
     // a transition may hand something over to the next screen, once
     this.arrived = this.carry; this.carry = null;
     const [name, param] = location.hash.slice(1).split('/');
-    const screen = Object.hasOwn(Screens, name) ? Screens[name] : Store.isSealed() ? Screens.dashboard : Screens.intro;
+    // the bare address: whoever keeps a wish comes home, everybody else begins with the night
+    const known = Object.hasOwn(Screens, name), home = !known && (Store.count() > 0 || Store.isSealed());
+    if (home) this.rename('dashboard');
+    const screen = known ? Screens[name] : home ? Screens.dashboard : Screens.intro;
     const view = screen(param);
     const root = document.getElementById('app');
     const y = scrollY;
@@ -59,6 +68,12 @@ document.addEventListener('click', e => {
   Sound.toggle();
   button.outerHTML = UI.soundButton();
 });
+/* The arrow of a page leads to the page it was opened from; its own address is only for a page that was opened directly. */
+document.addEventListener('click', e => {
+  const up = e.target.closest('a[data-up]'), from = history.state?.from;
+  if (!up || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || !from || from === App.route || /^(intro|underTable|wishEditor|entry|lentilRitual|ritualComplete)/.test(from)) return;
+  e.preventDefault(); App.leave(from);
+});
 
 /* every step in the history remembers the page it was opened from */
 if (!history.state) history.replaceState({ from: null }, '');
@@ -69,7 +84,7 @@ addEventListener('hashchange', () => {
   App.render();
 });
 /* something was saved in another tab, or this page was frozen meanwhile; a page with unfinished text looks at it on its next save */
-const refresh = () => { if (Store.sync() && !document.querySelector('.writing, .pages, dialog[open]')) App.render(true); };
+const refresh = () => { if (Store.sync() && !document.querySelector('.writing, .pages, dialog[open]') && !document.activeElement?.matches('input, textarea, select')) App.render(true); };
 addEventListener('storage', refresh);
 addEventListener('pageshow', e => { if (e.persisted) refresh(); });
 window.visualViewport?.addEventListener('resize', () => {

@@ -50,17 +50,20 @@ window.Exporter = (() => {
 
   function text(ctx, str, x, y, font, color) { ctx.font = font; ctx.fillStyle = color; ctx.fillText(str, x, y); }
 
-  async function story() {
-    await fonts(T.brand + 'მე უკვე ჩავიფიქრე. შენ?' + T.product);
+  /* lines: one of T.share.cards, name: '' unless it was asked for. Nothing else ever reaches this picture. */
+  async function story(lines, name = '') {
+    await fonts([T.brand, ...lines, T.share.invite, name].join(''));
     const c = document.createElement('canvas'); c.width = 1080; c.height = 1920;
     const ctx = c.getContext('2d');
     backdrop(ctx, 1080, 1920);
     text(ctx, T.brand, 540, 260, `400 50px ${DISPLAY}`, '#E8D2A1');
-    text(ctx, 'მე უკვე ჩავიფიქრე.', 540, 420, `400 84px ${DISPLAY}`, '#F3DDB0');
-    text(ctx, 'შენ?', 540, 545, `400 104px ${DISPLAY}`, '#F3DDB0');
-    ctx.drawImage(await grapeImage(720), 180, 610);
-    text(ctx, T.product, 540, 1710, `400 44px ${DISPLAY}`, '#E9C896');
-    text(ctx, 'ჩაიფიქრე. დაინახე. იმოქმედე.', 540, 1785, `400 32px ${SERIF}`, '#CDB9A6');
+    const size = lines.length > 2 ? 78 : 88, step = size * 1.4;
+    lines.forEach((line, i) => text(ctx, line, 540, 400 + i * step, `400 ${size}px ${DISPLAY}`, '#F3DDB0'));
+    ctx.drawImage(await grapeImage(720), 180, 640);
+    let own = 50;
+    if (name) { do ctx.font = `400 ${own}px ${DISPLAY}`; while (ctx.measureText(name).width > 820 && --own > 24); text(ctx, name, 540, 1690, `400 ${own}px ${DISPLAY}`, '#F3DDB0'); }
+    text(ctx, T.share.invite, 540, name ? 1772 : 1712, `400 42px ${DISPLAY}`, '#E9C896');
+    text(ctx, CONFIG.url.replace(/^https:\/\/|\/$/g, ''), 540, name ? 1836 : 1782, `400 28px ${SERIF}`, '#CDB9A6');
     return c;
   }
 

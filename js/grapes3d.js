@@ -1,8 +1,8 @@
 /* The berries of the owner's photo (art/grapes.webp, nine portraits) as bodies that can move: candlelight breathes on them,
-   they shade their neighbours and glow from inside. A kept wish turns its berry into antique gold, a fulfilled one is polished as well. */
+   they shade their neighbours and glow from inside. A kept wish turns its berry into antique gold, a fulfilled one becomes clear as golden crystal. */
 window.Grapes3D = (() => {
   const MAX = 12, BLEED = 26;
-  /* how far the gold has closed over the skin: a draft has only the first grains of it around the stem. A fulfilled berry has shine on top of that. */
+  /* how far the gold has closed over the skin: a draft has only the first grains of it around the stem. Shine then clears the gold to crystal. */
   const LEVEL = { empty: 0, draft: .34, saved: 1, sealed: 1, done: 1 };
 
   const UNIFORMS = `
@@ -52,6 +52,22 @@ window.Grapes3D = (() => {
       return c + vec3(.9,.42,.17)*pow(max(dot(R, normalize(vec3(.30,.80,.45))), 0.), 9.)*.55*uLight;
     }
 
+    // Clear golden crystal: the flame enters at the upper left, the glass is deep there, and the light gathers at the lower right where it leaves.
+    vec3 crystal(vec3 N, vec2 w, vec3 v, float spin, float dusk){
+      vec2 aim = vec2(.30,.38); float r = length(w), pool = exp(-dot(w - aim, w - aim)*2.9), core = exp(-dot(w - aim, w - aim)*13.);
+      vec3 c = mix(vec3(.105,.030,.004), vec3(.52,.215,.035), pool*.75 + .25*smoothstep(-1., .9, w.y + w.x*.6)) + vec3(.95,.60,.20)*core*.75*uLight + vec3(.62,.30,.06)*pool*.42*uLight;
+      for (int k = 0; k < 3; k++) {                                                                 // a few clear planes deep inside, each a little lighter on one side
+        float t = spin*(1.3 + float(k)) + float(k)*2.1; vec2 d = vec2(cos(t), sin(t));
+        float s = dot(w + .10*v.xy*v.z, d) - (.16*float(k) - .14);
+        c *= 1. + .20*smoothstep(-.012, .012, s)*smoothstep(.62, .0, s)*(1. - smoothstep(.55, .95, r));
+      }
+      c *= 1. - .55*smoothstep(.60, .93, r)*(1. - .75*pool);                                         // the wall of the glass is darker,
+      c += vec3(1.,.66,.28)*smoothstep(.915, .99, r)*(.03 + .52*smoothstep(-.1, .95, dot(w, normalize(aim))))*uLight;   // its very edge lit
+      vec3 S = vec3(2.*N.z*N.x, 2.*N.z*N.y, 2.*N.z*N.z - 1.); float key = max(dot(S, normalize(vec3(-.46,-.58,.67))), 0.);
+      c += vec3(1.,.90,.70)*(pow(key, 150.)*2.6 + pow(key, 14.)*.16)*uLight + room(S, .1)*(.04 + .30*pow(1. - N.z, 4.));
+      return c*mix(.55, 1., dusk);
+    }
+
     vec3 shade(int i, vec2 p, vec2 e, float r){
       vec4 dim = uDim[i], mat = uMat[i];
       float h = sqrt(max(0., 1. - r*r)), ct = cos(dim.z), st = sin(dim.z);
@@ -88,9 +104,10 @@ window.Grapes3D = (() => {
       float along = dot(w, vec2(-sin(mat.w), cos(mat.w)))*.5 + .5, field = along + (fbm(q*2.7) - .5)*.26;
       float T = mat.x*1.5 - .2, grain = .5*noise(q*23.) + .5*noise(q*47. + 5.);
       float gold = smoothstep(-.05, .05, clamp((T - field)*2.6 + .28, 0., 1.3) - mix(.22, 1.02, smoothstep(.25, .75, grain)));
+      gold = max(gold, smoothstep(.3, .9, uTile[i].z));
       if (gold > 0.) {
         float shine = uTile[i].z, k = .10;
-        // beaten by hand: shallow facets and fine wear; the fulfilled one is polished smooth
+        // beaten by hand: shallow facets and fine wear
         vec3 g = q*5.2; float a = fbm(g), b = noise(q*9.);
         vec3 bump = vec3(fbm(g + vec3(k,0,0)) - a, fbm(g + vec3(0,k,0)) - a, 0.)/k*.085 + vec3(noise(q*9. + vec3(.5,0,0)) - b, noise(q*9. + vec3(0,.5,0)) - b, 0.)*.13;
         vec3 G = normalize(N - bump*mix(1., .22, shine));
@@ -98,11 +115,13 @@ window.Grapes3D = (() => {
         float old = smoothstep(.46, .74, fbm(q*3.1 + 2.))*(1. - .8*shine);               // darker patina in the hollows
         vec3 f0 = mix(mix(vec3(1.,.69,.29), vec3(1.,.775,.415), shine), vec3(.74,.40,.14), old);
         float wrap = clamp((dot(N, L) + .30)/1.30, 0., 1.), edge = pow(1. - N.z, 3.);
-        vec3 leaf = f0*(room(S, mix(.66, .10, shine))*mix(1.25, 1.45, shine) + vec3(1.,.74,.44)*mix(.13, .10, shine)*wrap*uLight);
+        vec3 leaf = f0*(room(S, mix(.66, .30, shine))*1.25 + vec3(1.,.74,.44)*.13*wrap*uLight);
         leaf += f0*vec3(1.,.66,.40)*edge*.16;
         leaf *= mix(.30, 1., dusk)*(.9 + .2*a);
         leaf += f0*mat.z*.20;
-        color = mix(color, film(leaf*mix(1.3, 1.95, shine)), gold);
+        vec3 metal = film(leaf*1.3);
+        if (shine > 0.) metal = mix(metal, film(crystal(N, w, vec3(e, h), dim.w*6.3, dusk)*1.35 + vec3(.9,.5,.16)*mat.z*.5*(1.2 - r)), shine);
+        color = mix(color, metal, gold);
       }
       color += vec3(1.,.62,.26) * exp(-abs(field - T)*13.) * mat.y;
 
@@ -298,6 +317,17 @@ window.Cluster = {
       then(api);
     };
     if (Grapes3D.ready()) start(); else Grapes3D.load().then(ok => ok && start());
+  },
+
+  /* touch, mouse and keyboard for a bunch whose grapes can be opened. over(i, on): a finger or the focus is on a grape */
+  wire(root, open, over = () => {}) {
+    root.querySelectorAll('.grape').forEach(g => {
+      const i = Number(g.dataset.month);
+      g.addEventListener('click', () => open(i));
+      g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(i); } });
+      ['pointerenter', 'focus'].forEach(type => g.addEventListener(type, () => over(i, true)));
+      ['pointerleave', 'blur'].forEach(type => g.addEventListener(type, () => over(i, false)));
+    });
   },
 
   /* First meeting: the vine grows in, then the berries swell one after another. */

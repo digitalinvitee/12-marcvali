@@ -30,7 +30,7 @@
           <div class="actions">
             <p class="error" role="alert"></p>
             ${sign('', 'type="submit"', 'button')}
-            <div class="aside">${link(W.skip, 'type="button" data-skip', { tag: 'button' })}${link(W.bunch, 'href="#grapes" data-bunch')}</div>
+            <div class="aside">${link(W.skip, 'type="button" data-skip', { tag: 'button' })}${link(W.bunch, 'href="#grapes" data-bunch')}${link(T.home.title, 'href="#dashboard" data-home')}</div>
           </div>
           <p class="sr" aria-live="polite" data-news></p>
         </form>`,
@@ -113,7 +113,7 @@
       $('[data-ask]', root).innerHTML = q.ask.map(esc).join('<br>');
       $('[data-anything]', root).hidden = !(q.loose || Store.count() === 0);
       screen.classList.toggle('kept-wish', !!w);
-      complain(''); label(); row(later); unfold(!!Store.tidy(step.value)); grow(wish); paint();
+      complain(''); label(); ways(); row(later); unfold(!!Store.tidy(step.value)); grow(wish); paint();
       leaf.scrollTop = 0;
       if (berry) { dress(berry, hidden ? 0 : 1); if (Motion.calm) solo.redraw(); }
       App.rename('wishEditor/' + id);
@@ -188,7 +188,9 @@
     }
 
     /* the page this one was opened from, unless that was the way in */
-    const origin = () => { const from = history.state?.from; return from && !/^(intro|underTable|wishEditor)/.test(from) ? from : 'grapes'; };
+    const origin = () => { const from = history.state?.from; return from && !/^(intro|underTable|wishEditor|lentilRitual)/.test(from) ? from : 'grapes'; };
+    /* the arrow leads back to where the page was opened; the quiet line below to the other place, the bunch or, once a wish is kept, my year */
+    const ways = () => { const home = Store.count() > 0 && origin() !== 'dashboard'; $('[data-home]', root).hidden = !home; $('[data-bunch]', root).hidden = home; };
 
     form.addEventListener('submit', e => {
       e.preventDefault();
@@ -224,6 +226,7 @@
     const quietly = then => e => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); then(); };
     $('[data-back]', root).addEventListener('click', quietly(() => App.leave(origin())));
     $('[data-bunch]', root).addEventListener('click', quietly(() => App.leave('grapes')));
+    $('[data-home]', root).addEventListener('click', quietly(() => App.leave('dashboard')));
     fold.addEventListener('click', () => { const open = fold.getAttribute('aria-expanded') !== 'true'; unfold(open, open); });
 
     form.addEventListener('beforeinput', e => { if (still) e.preventDefault(); });

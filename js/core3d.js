@@ -1,6 +1,9 @@
 /* Shared motion and WebGL plumbing. Everything here degrades quietly: no WebGL2 means the SVG art stays. */
 window.Motion = {
-  calm: matchMedia('(prefers-reduced-motion: reduce)').matches,
+  /* less motion: the wish of the device or of the person (my space); css/app.css follows the same class */
+  device: matchMedia('(prefers-reduced-motion: reduce)').matches,
+  calm: false,
+  settle() { this.calm = this.device || Store.settings().calm; document.documentElement.classList.toggle('calm', this.calm); },
   busy: false,
   T: { press: .15, small: .28, page: .48, scene: 1 },   // seconds; the same lengths as in css/tokens.css
 
@@ -26,6 +29,8 @@ window.Motion = {
     return gsap.from(targets, { autoAlpha: 0, y: 12, duration: .5, ease: 'power2.out', stagger: .06, clearProps: 'opacity,visibility,transform', ...vars });
   }
 };
+
+Motion.settle();
 
 /* One animation frame loop for every live scene. */
 window.Loop = (() => {

@@ -10,8 +10,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+Georgian:wght@300;400&display=swap" rel="stylesheet">
   <link rel="preload" as="font" type="font/ttf" href="fonts/gl-kupiura.ttf" crossorigin>
-  <link rel="preload" as="image" href="art/night-view.webp">
-  <link rel="preload" as="image" href="art/night-sill.webp">
+  <script>
+    /* the two large pictures of the first page, only for those who will see it: whoever keeps a wish comes straight to the year */
+    try { var kept = /"wishes":\{"m/.test(localStorage.getItem('marcvali12') || ''); } catch (e) {}
+    if (/^#?$|^#intro/.test(location.hash) && !(kept && !location.hash)) ['view', 'sill'].forEach(function (name) { var l = document.createElement('link'); l.rel = 'preload'; l.as = 'image'; l.href = 'art/night-' + name + '.webp'; document.head.append(l); });
+  </script>
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/app.css">
 </head>
@@ -23,6 +26,7 @@
 
   <script src="js/strings.js"></script>
   <script src="js/store.js"></script>
+  <script src="js/days.js"></script>
   <script src="js/journey.js"></script>
   <script src="js/sound.js"></script>
   <script src="assets/icons/ready.js"></script>
@@ -37,7 +41,10 @@
   <script src="js/export.js"></script>
   <script src="js/screens-ritual.js"></script>
   <script src="js/editor.js"></script>
-  <script src="js/screens-year.js"></script>
+  <script src="js/screens-home.js"></script>
+  <script src="js/screens-wishes.js"></script>
+  <script src="js/screens-journal.js"></script>
+  <script src="js/screens-profile.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
