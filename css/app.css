@@ -12,6 +12,8 @@ a, button, label { touch-action: manipulation; }
 svg { display: block; }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
 #app:focus { outline: none; }
+[hidden] { display: none !important; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* ---------- screen shell ---------- */
 /* Night pages speak in candlelight, paper pages in burgundy ink; everything else about the type is shared. */
@@ -159,6 +161,8 @@ label.field small { font-size: var(--t-note); }
   .screen.full .lead { margin-top: 10px; line-height: 1.6; }
   .screen.full .sign { margin-top: 14px; }
   .screen.full .body { padding-bottom: calc(var(--safe-b) + 18px); }
+  /* once the way on is there, the grapes need the room more than the explanation */
+  .vineyard + .body .caption:has(+ .sign) { display: none; }
 }
 .funicular { position: absolute; overflow: hidden; }
 .carriage { position: absolute; left: 0; top: 0; will-change: transform; }
@@ -188,8 +192,8 @@ label.field small { font-size: var(--t-note); }
 .leaf-front, .grape .ring, .glint { pointer-events: none; }
 .grape { cursor: pointer; outline: none; }
 .grape .ring { fill: none; stroke: #FFE8B8; stroke-width: 1.6; opacity: 0; transition: opacity var(--t-small) ease; }
-/* the grape that waits: a thin breath of light around it */
-.grape.is-active .ring { opacity: .7; stroke: #FFD79A; stroke-width: .9; animation: breathe 3.8s ease-in-out infinite; }
+/* the grape whose turn it is glows from inside (js/grapes3d.js); without WebGL a soft halo says the same */
+.cluster3d:not(.gl) .grape.is-active .ring { opacity: .75; stroke: #FFCF8A; stroke-width: 7; filter: blur(5px); animation: breathe 4.2s ease-in-out infinite; }
 .grape:focus-visible .ring { opacity: 1; stroke-width: 2.4; animation: none; }
 .cluster3d:not(.gl) .grape:hover .ring { opacity: .8; }
 @keyframes breathe { 50% { opacity: .2; } }
@@ -204,10 +208,79 @@ label.field small { font-size: var(--t-note); }
 .vineyard + .body .tally { margin-top: 14px; }
 .vineyard + .body .tally.complete { flex-direction: row-reverse; }
 .vineyard + .body .caption { margin-top: 6px; }
+.vineyard + .body .lead { margin-top: 10px; }
 
 .particles { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .particles i { position: absolute; width: 4px; height: 4px; border-radius: 50%; background: #F1D49B; box-shadow: 0 0 9px 2px rgba(241,212,155,.6); opacity: 0; animation: rise 5s ease-in-out 2; }
 @keyframes rise { 0% { opacity: 0; transform: translateY(14px); } 40% { opacity: .9; } 100% { opacity: 0; transform: translateY(-34px); } }
+
+/* ---------- writing a wish ----------
+   A quiet page: the row of twelve, one grape, one question, a line to write on. The grape gives up its size when the screen is short. */
+.writing { --grape: clamp(92px, 19.5dvh, 176px); }
+.writing .topbar { position: relative; }
+.writing .topbar .month { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; }
+.writing .body { gap: 0; padding-top: 0; padding-bottom: calc(var(--safe-b) + 14px); }
+.writing .leaf { flex: 1; display: flex; flex-direction: column; gap: clamp(10px, 1.9dvh, 20px); }
+.row12 { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; }
+.garland { display: flex; justify-content: space-between; align-items: center; height: 30px; }
+.garland .dot { --d: 21px; transition: width var(--t-small) var(--ease), height var(--t-small) var(--ease); }
+.garland .dot:nth-child(even) { transform: translateY(5px); }
+.garland .dot.empty::before { filter: saturate(.7) brightness(.58); }
+.garland .dot.draft::before { filter: brightness(.86); }
+.garland .dot.draft::after { content: ""; position: absolute; inset: 0; background: url(../art/grapes-gold.webp) 0 0 / 200% 100%; -webkit-mask-image: linear-gradient(165deg, #000 18%, transparent 52%); mask-image: linear-gradient(165deg, #000 18%, transparent 52%); }
+.garland .dot.now { --d: 29px; }
+.garland .dot.now { filter: drop-shadow(0 0 4px rgba(255,196,124,.8)) drop-shadow(0 0 11px rgba(255,164,84,.5)); }
+.garland .dot.now::before { filter: brightness(1.14); }
+.garland .dot.lands::before { animation: lands .55s var(--ease); }
+@keyframes lands { 0% { transform: scale(1.5); filter: brightness(1.9); } 100% { transform: scale(1); filter: brightness(1); } }
+.kept { min-height: 1.6em; font: 400 var(--t-note)/1.6 var(--serif); color: var(--soft); text-align: center; }
+.kept.said { color: #FFE3A6; animation: enter .45s ease both; }
+.meet { position: relative; display: flex; flex-direction: column; gap: clamp(6px, 1.6dvh, 16px); }
+.writing .solo { width: auto; height: var(--grape); }
+.ask { position: relative; z-index: 1; }
+.ask .headline { font-size: var(--t-ask); line-height: 1.38; }
+.ask .caption { margin-top: 4px; }
+.writing .input.wish { min-height: calc(3.1em + 16px); caret-color: #FFE3A6; }
+.writing .field > span { font-size: var(--t-note); }
+.first-step .link { min-height: 46px; }
+.first-step .link .ico { --ico: 18px; }
+.first-step .link:not(.named) .turn, .first-step .link.named .more { display: none; }
+.first-step .turn { transform: rotate(90deg); transition: transform var(--t-small) var(--ease); }
+.first-step .link[aria-expanded="true"] .turn { transform: rotate(-90deg); }
+.first-step .link.named { font: 400 var(--t-note)/1.6 var(--serif); color: var(--soft); }
+/* closed, the line is out of the way but keeps its words */
+.fold { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows var(--t-small) var(--ease), visibility 0s var(--t-small); }
+.fold.open { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows var(--t-small) var(--ease), visibility 0s; }
+.fold > div { min-height: 0; overflow: hidden; }
+.writing .actions { padding-top: 10px; }
+.writing .error { padding-bottom: 8px; }
+.aside { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 20px; margin-top: 6px; }
+.actions .aside .link { margin: 0; min-width: 44px; }
+.pass { display: none; }
+.kept-wish [data-skip] { display: none; }
+.kept-wish .aside { justify-content: flex-end; }
+
+/* the keyboard is open: the page is what is left of the screen, the words keep the room and the seal stays in reach */
+.writing.typing { --seal: 44px; --grape: 62px; position: fixed; left: 0; right: 0; top: 0; height: var(--vvh); min-height: 0; transform: translateY(var(--vvt)); overflow: hidden; }
+.typing .topbar { padding-block: calc(var(--safe-t) * .5 + 2px) 0; }
+.typing .topbar [data-action="sound"], .typing .aside, .typing .field > span { display: none; }
+.typing:not(.kept-wish) .topbar .pass { display: flex; min-height: 46px; padding-inline: 10px; }
+.typing .topbar .month { left: 64px; transform: none; }
+.typing .body { min-height: 0; padding-bottom: 6px; }
+.typing .leaf { scrollbar-width: none; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; gap: 6px; }
+.typing .row12 { gap: 0; padding-top: 0; }
+.typing .garland { height: 26px; }
+.typing .garland .dot { --d: 17px; }
+.typing .garland .dot.now { --d: 22px; }
+.typing .meet { flex-direction: row; align-items: center; gap: 14px; }
+.typing .ask .headline { font-size: 1.125rem; }
+.typing .ask .caption { display: none; }
+.typing .input.wish { font-size: 1.25rem; min-height: calc(3.1em + 8px); padding-block: 4px; }
+.typing .actions { padding-top: 6px; }
+.typing .actions .error { padding-bottom: 4px; }
+.tight .kept:not(.said), .tight .solo { display: none; }
+.tight .row12 { position: relative; }
+.tight .kept.said { position: absolute; inset: 0; background: var(--plum-black); }
 
 /* ---------- lentils ---------- */
 .lentil-stage { background: #0D070B; touch-action: none; cursor: grab; }
@@ -251,7 +324,8 @@ label.field small { font-size: var(--t-note); }
 .wishlist a { display: flex; gap: 18px; align-items: center; min-height: 78px; padding: 16px 0; color: inherit; text-decoration: none; }
 .wishlist a:active { opacity: .7; }
 .wishlist .txt { flex: 1; min-width: 0; }
-.wishlist .say { display: -webkit-box; margin-top: 2px; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.wishlist.whole .say { display: block; white-space: pre-wrap; -webkit-line-clamp: none; }
+.wishlist:not(.whole) .say { display: -webkit-box; margin-top: 2px; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .memory + .memory { margin-top: 18px; }
 /* The same grapes as on the bunch: a fresh one waits, a golden one keeps a wish, a polished one with a glint came true. */
 .dot { --d: 48px; display: block; position: relative; flex: none; width: var(--d); height: var(--d); }
@@ -359,6 +433,7 @@ dialog.moment { width: 100vw; max-width: none; height: 100dvh; max-height: none;
   .screen.night:not(.with-nav) { max-width: 520px; }
   .screen.photo .scene { -webkit-mask-image: linear-gradient(90deg, transparent, #000 13%, #000 87%, transparent); mask-image: linear-gradient(90deg, transparent, #000 13%, #000 87%, transparent); }
   .topbar.float { background: none; }
+  .vineyard { background: radial-gradient(56% 46% at 50% 46%, rgba(140,62,34,.34), rgba(105,29,45,.17) 54%, transparent); }
   /* the wish of the month stands beside the bunch, not under it */
   .night-part .mini-wrap { float: right; width: 47%; margin: -104px calc(var(--edge) * -1) 0 20px; }
   .night-part .mini-wrap .cluster3d { width: min(100%, 330px, 74dvh); }
@@ -376,16 +451,19 @@ dialog.moment { width: 100vw; max-width: none; height: 100dvh; max-height: none;
   .screen.wide .nav { max-width: 720px; }
 }
 @media (max-width: 340px) {
+  .actions .sign ~ .link:not(:has(.ico)) { margin-left: 0; }
   .screen, dialog, .screen.paper .night-part { --edge: 18px; }
   .board { gap: 14px 18px; }
   .facts { gap: 2px 20px; }
 }
 @media (max-height: 640px) and (max-width: 559px) {
+  .writing:not(.typing) { --grape: 76px; }
   .scene { min-height: 200px; }
   .screen.full { height: auto; min-height: var(--vvh); }
   .screen.full .scene { flex-basis: 300px; flex-grow: 1; }
   .photo:has(.lentil-stage)::before { flex-basis: 250px; }
 }
+@media (max-height: 520px) and (max-width: 559px) { .screen.full .scene { flex-basis: 236px; } }
 /* a phone lying on its side: the picture on the left, the words on the right */
 @media (max-height: 560px) and (min-width: 560px) {
   .screen, .screen.wide, .screen.night:not(.with-nav) { max-width: none; }
@@ -396,6 +474,12 @@ dialog.moment { width: 100vw; max-width: none; height: 100dvh; max-height: none;
   .screen.full .sink { display: none; }
   .vineyard .cluster3d { width: min(100cqw, 100cqh * .75); }
   .screen:not(.full) .body, .night-part { padding-inline: max(var(--edge), calc(50% - 300px)); }
+  .writing:not(.typing) .body { display: grid; grid-template-columns: 42% 1fr; gap: 12px 34px; align-content: start; }
+  .writing:not(.typing) { --t-ask: 1.25rem; --grape: 84px; }
+  .writing:not(.typing) .leaf { display: contents; }
+  .writing:not(.typing) .row12 { grid-column: 1 / -1; }
+  .writing:not(.typing) .meet { grid-column: 1; grid-row: 2 / 6; gap: 12px; }
+  .writing:not(.typing) :is(.field, .first-step, .actions) { grid-column: 2; }
   .night-part .mini-wrap { margin: -96px 0 0 20px; }
   .night-part :is(.focus, .sign) { margin-top: 22px; }
   .screen .nav, .screen.wide .nav { max-width: none; padding-block: 0 var(--safe-b); }

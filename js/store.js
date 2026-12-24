@@ -27,7 +27,7 @@ window.Store = (() => {
           status: ['none', 'progress', 'done'].includes(w.status) ? w.status : 'none',
           actions: (Array.isArray(w.actions) ? w.actions : []).filter(a => a && str(a.text))
             .map(a => ({ id: String(a.id).replace(/\W/g, ''), text: str(a.text), done: !!a.done })),
-          notes: str(w.notes), savedAt: str(w.savedAt), sealedText: str(w.sealedText), fulfilledAt: str(w.fulfilledAt)
+          notes: str(w.notes), savedAt: str(w.savedAt), updatedAt: str(w.updatedAt), sealedText: str(w.sealedText), fulfilledAt: str(w.fulfilledAt)
         };
       }
       ed.wishes = wishes;
@@ -41,12 +41,15 @@ window.Store = (() => {
   let data = emptyState();
   let locked = false;      // true when stored data must not be overwritten
   let problem = '';
+  let known = null;        // the stored text as this page last read or wrote it
+  const loose = {};        // drafts the browser refused to store; they live until the page is closed
 
   function load() {
     let raw = null;
     try { raw = localStorage.getItem(KEY); }
     catch { problem = 'unavailable'; return; }
     if (raw === null) return;
+    known = raw;
     try { data = normalize(JSON.parse(raw)); }
     catch (err) {
       problem = err.message === 'newer' ? 'newer' : 'corrupt';
@@ -56,18 +59,28 @@ window.Store = (() => {
     }
   }
 
+  /* Another tab may have saved something meanwhile: its wishes are taken over before anything is written. */
+  function sync() {
+    let raw = null;
+    try { raw = localStorage.getItem(KEY); } catch { return false; }
+    if (locked || raw === null || raw === known) return false;
+    try { data = normalize(JSON.parse(raw)); known = raw; return true; } catch { return false; }
+  }
+
   const year = () => String(CONFIG.year);
   const edition = () => (data.editions[year()] ||= emptyEdition());
 
   /* Applies a change and confirms it reached storage; rolls back otherwise. */
   function commit(change) {
     if (locked) return false;
+    sync();
     const before = JSON.stringify(data);
     change(edition(), data.settings);
     const next = JSON.stringify(data);
     try {
       localStorage.setItem(KEY, next);
       if (localStorage.getItem(KEY) !== next) throw new Error('verify');
+      known = next;
       return true;
     } catch {
       data = JSON.parse(before);
@@ -81,20 +94,44 @@ window.Store = (() => {
   const fulfilled = () => wishes().filter(w => w.status === 'done').length;
   const isSealed = () => !!edition().sealedAt;
 
+  /* line breaks stay, spaces at the ends of lines and piles of empty lines go */
+  const tidy = text => text.replace(/\r\n?/g, '\n').replace(/[ \t\u00a0\u200b]+$/gm, '').replace(/\n{3,}/g, '\n\n').replace(/^\n+/, '').trim();
+
+  /* The unfinished text of one month, or null. A confirmed wish stays as it is while its draft is being written. */
+  function draft(id) {
+    const d = loose[id] || obj(edition().drafts[id]), text = str(d.text), step = str(d.step);
+    return tidy(text) || tidy(step) && !wish(id) ? { text, step, at: str(d.at) } : null;
+  }
+
+  function setDraft(id, text, step) {
+    if (isSealed()) return true;
+    const w = wish(id), kept = edition().drafts[id];
+    const wanted = w ? !!tidy(text) && (text !== w.text || step !== w.step) : !!(tidy(text) || tidy(step));
+    if (wanted ? kept?.text === text && kept?.step === step : !kept) { delete loose[id]; return true; }
+    const value = { text, step, at: new Date().toISOString() };
+    const ok = commit(ed => { if (wanted) ed.drafts[id] = value; else delete ed.drafts[id]; });
+    if (ok || !wanted) delete loose[id]; else loose[id] = value;
+    return ok;
+  }
+
   function saveWish(id, text, step) {
-    const clean = text.trim();
+    const clean = tidy(text), now = new Date().toISOString();
+    sync();
     if (!clean || isSealed() && wish(id)) return false;
-    return commit(ed => {
+    const ok = commit(ed => {
       const prev = ed.wishes[id];
       ed.wishes[id] = {
         id, month: IDS.indexOf(id) + 1, status: 'none', actions: [], notes: '', sealedText: '', fulfilledAt: '',
-        ...prev, text: clean, step: step.trim(), savedAt: new Date().toISOString()
+        ...prev, text: clean, step: tidy(step), savedAt: prev?.savedAt || now, updatedAt: now
       };
       delete ed.drafts[id];
     });
+    if (ok) delete loose[id];
+    return ok;
   }
 
   function seal() {
+    sync();
     if (count() !== 12) return false;
     if (isSealed()) return true;
     return commit(ed => {
@@ -111,12 +148,14 @@ window.Store = (() => {
     const next = normalize(JSON.parse(text));
     const current = localStorage.getItem(KEY);
     if (current) localStorage.setItem(`${KEY}.backup-${Date.now()}`, current);
-    localStorage.setItem(KEY, JSON.stringify(next));
+    localStorage.setItem(KEY, known = JSON.stringify(next));
     data = next; locked = false; problem = '';
   }
 
   /* Starts the edition over; the previous data stays in a backup key. */
   function restart() {
+    sync();
+    Object.keys(loose).forEach(id => delete loose[id]);
     try { localStorage.setItem(`${KEY}.backup-${Date.now()}`, JSON.stringify(data)); }
     catch { return false; }
     return commit(() => { data.editions[year()] = emptyEdition(); });
@@ -125,7 +164,7 @@ window.Store = (() => {
   load();
 
   return {
-    IDS, edition, commit, wish, wishes, count, fulfilled, isSealed, saveWish, seal, restart, importJSON,
+    IDS, edition, commit, wish, wishes, count, fulfilled, isSealed, tidy, draft, setDraft, saveWish, seal, sync, restart, importJSON,
     exportJSON: () => JSON.stringify(data, null, 2),
     settings: () => data.settings,
     problem: () => problem,

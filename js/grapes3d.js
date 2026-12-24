@@ -2,15 +2,15 @@
    they shade their neighbours and glow from inside. A kept wish turns its berry into antique gold, a fulfilled one is polished as well. */
 window.Grapes3D = (() => {
   const MAX = 12, BLEED = 26;
-  /* how far the gold has closed over the skin; sealing closes the last open spot. A fulfilled berry has shine on top of that. */
-  const LEVEL = { empty: 0, saved: 1, sealed: 1, done: 1 };
+  /* how far the gold has closed over the skin: a draft has only the first grains of it around the stem. A fulfilled berry has shine on top of that. */
+  const LEVEL = { empty: 0, draft: .34, saved: 1, sealed: 1, done: 1 };
 
   const UNIFORMS = `
-    uniform vec4 uView; uniform float uPx, uLight, uShadow, uReach; uniform int uCount; uniform int uOrder[${MAX}]; uniform vec3 uKey;
+    uniform vec4 uView; uniform float uPx, uLight, uShadow, uReach, uTime; uniform vec2 uBand; uniform int uCount; uniform int uOrder[${MAX}]; uniform vec3 uKey;
     uniform vec4 uPos[${MAX}];  // x, y, z, scale
     uniform vec4 uDim[${MAX}];  // rx, ry, tilt, seed
     uniform vec4 uMat[${MAX}];  // gold level, gold front glow, inner glow, direction of the stem
-    uniform vec3 uTile[${MAX}]; // place of the portrait in the picture, shine`;
+    uniform vec4 uTile[${MAX}]; // place of the portrait in the picture, shine, the light that wanders over the berry whose turn it is`;
 
   // one quad per berry, drawn back to front
   const VERTEX = UNIFORMS + `
@@ -63,7 +63,7 @@ window.Grapes3D = (() => {
       vec3 toKey = uKey - P, L = normalize(toKey);
       float ao = 1., shadow = 1.;
       for (int j = 0; j < uCount; j++) {
-        if (j == i) continue;
+        if (j == i || uPos[j].w < .02) continue;
         float R = .5*(uDim[j].x + uDim[j].y)*uPos[j].w;
         vec3 oc = uPos[j].xyz - P; float d = length(oc);
         ao *= 1. - .82*clamp(dot(N, oc/d) + .15, 0., 1.) * min(1., R*R/(d*d));
@@ -105,6 +105,12 @@ window.Grapes3D = (() => {
         color = mix(color, film(leaf*mix(1.3, 1.95, shine)), gold);
       }
       color += vec3(1.,.62,.26) * exp(-abs(field - T)*13.) * mat.y;
+
+      // a soft light wandering over the skin of the berry whose turn it is; a warm wave passing through the whole bunch
+      vec2 at = w - vec2(sin(uTime*.62)*.52, -.12 + sin(uTime*.43 + 1.)*.38);
+      color += (color*.95 + flesh*.22) * exp(-dot(at, at)*3.6) * uTile[i].w * mix(1., .6, pale);
+      float wave = (dot(p, vec2(.42,.91)) - uBand.x)/52.;
+      color += (color*.75 + vec3(.20,.10,.035)) * exp(-wave*wave) * uBand.y;
       return color;
     }
 
@@ -153,12 +159,12 @@ window.Grapes3D = (() => {
 
   function draw(state, t) {
     const { berries, view, shadow } = state, n = berries.length;
-    const pos = new Float32Array(MAX * 4), dim = new Float32Array(MAX * 4), mat = new Float32Array(MAX * 4), tile = new Float32Array(MAX * 3);
+    const pos = new Float32Array(MAX * 4), dim = new Float32Array(MAX * 4), mat = new Float32Array(MAX * 4), tile = new Float32Array(MAX * 4);
     berries.forEach((b, i) => {
       pos.set([b.x + b.ox, b.y + b.oy, b.z, b.scale], i * 4);
       dim.set([b.rx, b.ry, b.tilt + b.ox * .012, b.seed], i * 4);
       mat.set([b.gold, b.front, b.glow + b.hover * .24, b.stem], i * 4);
-      tile.set([b.tile % 3, Math.floor(b.tile / 3), b.shine], i * 3);
+      tile.set([b.tile % 3, Math.floor(b.tile / 3), b.shine, b.wake], i * 4);
     });
     const order = berries.map((_, i) => i).sort((a, b) => berries[a].z - berries[b].z);
     const [x, y, w, h] = view, m = state.bleed;
@@ -173,10 +179,12 @@ window.Grapes3D = (() => {
       gl.uniform1f(u.uReach, reach);
       gl.uniform1f(u.uLight, Candle.level(t) * state.light);
       gl.uniform1f(u.uShadow, shadow);
+      gl.uniform1f(u.uTime, t % 1000);
+      gl.uniform2f(u.uBand, state.band.at, state.band.power);
       gl.uniform1i(u.uCount, n);
       gl.uniform1iv(u.uOrder, order);
       gl.uniform3fv(u.uKey, state.key);
-      gl.uniform4fv(u.uPos, pos); gl.uniform4fv(u.uDim, dim); gl.uniform4fv(u.uMat, mat); if (u.uTile) gl.uniform3fv(u.uTile, tile);
+      gl.uniform4fv(u.uPos, pos); gl.uniform4fv(u.uDim, dim); gl.uniform4fv(u.uMat, mat); if (u.uTile) gl.uniform4fv(u.uTile, tile);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
     }
   }
@@ -196,7 +204,8 @@ window.Grapes3D = (() => {
     if (!ready()) return null;
     live?.stop();
     const state = {
-      berries: (options.berries || clusterBerries()).map(b => ({ ox: 0, oy: 0, vx: 0, vy: 0, scale: 1, gold: 0, shine: 0, front: 0, glow: 0, hover: 0, hoverTo: 0, ...b })),
+      berries: (options.berries || clusterBerries()).map(b => ({ ox: 0, oy: 0, vx: 0, vy: 0, scale: 1, gold: 0, shine: 0, front: 0, glow: 0, wake: 0, hover: 0, hoverTo: 0, ...b })),
+      band: { at: 0, power: 0 },
       view: options.view || CLUSTER_VIEW, bleed: options.bleed ?? BLEED,
       key: options.key || KEY, light: options.light ?? 1, shadow: options.shadow ?? 0,
       density: Math.min(window.devicePixelRatio || 1, 2), sway: options.sway ?? 0, until: 0
@@ -255,7 +264,7 @@ window.Grapes3D = (() => {
   function snapshot(width, level = LEVEL.sealed) {
     if (!ready()) return null;
     const previous = live, keep = [canvas.width, canvas.height];
-    const state = { berries: clusterBerries().map(b => ({ ...b, ox: 0, oy: 0, scale: 1, gold: level, shine: 0, front: 0, glow: .12, hover: 0 })), view: CLUSTER_VIEW, bleed: 0, key: KEY, light: .98, shadow: 0 };
+    const state = { berries: clusterBerries().map(b => ({ ...b, ox: 0, oy: 0, scale: 1, gold: level, shine: 0, front: 0, glow: .12, wake: 0, hover: 0 })), band: { at: 0, power: 0 }, view: CLUSTER_VIEW, bleed: 0, key: KEY, light: .98, shadow: 0 };
     canvas.width = width; canvas.height = Math.round(width * 428 / 324);
     draw(state, 1);
     const copy = document.createElement('canvas');
@@ -308,34 +317,49 @@ window.Cluster = {
       .to(berries, { front: 0, duration: duration * .7, ease: 'power2.in', stagger }, duration * .5);
   },
 
-  /* Moves in on one berry until it stands where the editor shows it. */
-  approach(root, i, then) {
-    const wrap = root.querySelector('.cluster-wrap'), part = root.querySelectorAll('.grape')[i];
+  /* A warm light passes once through the whole bunch, from the branch to the last berry. */
+  sweep(bunch, delay = 0) {
+    if (Motion.calm || !window.gsap || document.hidden) return;
+    gsap.timeline({ delay })
+      .fromTo(bunch.state.band, { at: -90 }, { at: 600, duration: 2.4, ease: 'sine.inOut' }, 0)
+      .fromTo(bunch.state.band, { power: 0 }, { power: 1, duration: .8, ease: 'sine.out' }, 0)
+      .to(bunch.state.band, { power: 0, duration: .8, ease: 'sine.in' }, 1.6);
+  },
+
+  /* The bunch steps back and one berry stays. then({ x, y, r }) gets its place on the screen, so that the next page can take it over there. */
+  approach(root, i, bunch, then) {
+    const wrap = root.querySelector('.cluster-wrap');
+    const place = () => {
+      const hit = root.querySelectorAll('.grape')[i].querySelector('circle').getBoundingClientRect(), [, , , rx, ry] = Art.SPOTS[i];
+      return { x: hit.left + hit.width / 2, y: hit.top + hit.height / 2, r: Math.max(rx, ry) * hit.width / 68 };
+    };
+    let at = null;
     Motion.leave(tl => {
-      const box = wrap.getBoundingClientRect(), hit = part.querySelector('circle').getBoundingClientRect(), page = root.querySelector('.screen').getBoundingClientRect();
-      const x = hit.left + hit.width / 2, y = hit.top + hit.height / 2;
-      gsap.set(wrap, { transformOrigin: `${x - box.left}px ${y - box.top}px` });
-      tl.to(root.querySelectorAll('.body > *:not(.cluster-wrap), .topbar'), { autoAlpha: 0, duration: .3 }, 0)
-        .to(wrap, { x: page.left + page.width / 2 - x, y: Math.max(page.top, 0) + 156 - y, scale: 1.75, duration: .62, ease: 'power2.inOut' }, 0)
-        .to(wrap, { autoAlpha: 0, duration: .22, ease: 'power1.in' }, .44);
-    }, then);
+      tl.to(root.querySelectorAll('.body, .topbar'), { autoAlpha: 0, duration: .24, ease: 'power1.in' }, 0);
+      if (bunch) tl.to(bunch.berries.filter((_, j) => j !== i), { scale: 0, duration: .3, ease: 'power2.in', stagger: .008 }, 0)
+        .to(bunch.vine, { opacity: 0, duration: .26, ease: 'power1.in' }, 0)
+        .to(bunch.berries[i], { ox: 0, oy: 0, duration: .01 }, .37);
+      else tl.to(wrap, { opacity: 0, duration: .3, ease: 'power1.in' }, 0);
+      tl.call(() => { at = place(); }, null, .38);
+    }, () => then(at));
   }
 };
 
 /* A single large grape for the editor and for the moment a wish comes true. */
 window.SoloGrape = {
-  html: (i, gold = false, cls = '') => `<div class="solo ${cls}" aria-hidden="true">${Art.soloGrape(i, gold)}</div>`,
-  mount(root, i, level, then = () => {}) {
+  html: (i, state = 'empty', cls = '') => `<div class="solo ${cls}" aria-hidden="true">${Art.soloGrape(i, state)}</div>`,
+  /* pair: a second berry waits unseen in the same picture and takes the place of the first one (js/editor.js) */
+  mount(root, i, level, then = () => {}, { pair = false } = {}) {
     const host = root.querySelector('.solo');
     const start = () => {
       if (!host.isConnected) return;
       const api = Grapes3D.mount(host, {
-        berries: [{ ...Grapes3D.berry(Art.closeUp(i), i), gold: level }],
-        view: [-50, -56, 100, 112], bleed: 44, key: [-110, -140, 190]
+        berries: [{ ...Grapes3D.berry(Art.closeUp(i), i), gold: level }, ...(pair ? [{ ...Grapes3D.berry(Art.closeUp(i), i), scale: 0 }] : [])],
+        view: [-50, -56, 100, 112], bleed: pair ? 130 : 44, key: [-110, -140, 190]
       });
       if (!api) return;
       if (Motion.calm) api.redraw();
-      then(api, api.berries[0]);
+      then(api, ...api.berries);
     };
     if (Grapes3D.ready()) start(); else Grapes3D.load().then(ok => ok && start());
   }

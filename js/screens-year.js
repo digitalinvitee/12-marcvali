@@ -21,7 +21,7 @@
   function celebrate(wish, i) {
     const d = document.createElement('dialog');
     d.className = 'moment'; d.setAttribute('aria-labelledby', 'moment-title');
-    d.innerHTML = `<form method="dialog">${SoloGrape.html(i, true, 'grand')}
+    d.innerHTML = `<form method="dialog">${SoloGrape.html(i, 'done', 'grand')}
       <h2 class="headline" id="moment-title">ეს სურვილი ახდა.</h2><p class="quote">${esc(wish.sealedText || wish.text)}</p>
       <p class="lead">შეჩერდი ერთი წამით და გაიხარე.</p>${sign('გაგრძელება', '', 'button')}</form>`;
     $('.screen').append(d);
@@ -73,7 +73,20 @@
     };
   };
 
-  Screens.wishes = () => ({
+  /* wishes/review: everything once more before the seal, a touch away from changing it */
+  const reviewPage = () => ({
+    cls: 'paper',
+    html: `${topbar('grapes')}<div class="body">
+      ${heading(T.review.title, T.review.lead)}
+      <ul class="wishlist whole">${Store.IDS.map((id, i) => {
+        const w = Store.wish(id);
+        return `<li><a href="#wishEditor/${id}">${UI.berry(i, UI.states()[i])}<span class="txt"><span class="tally"><span class="month">${T.months[i]}</span><span>${w && Store.draft(id) ? T.review.pending : ''}</span></span>
+          <span class="say">${w ? esc(w.text) : 'ჩაიფიქრე სურვილი'}</span></span></a></li>`;
+      }).join('')}</ul>
+      ${Store.count() === 12 ? sign(T.complete.action, 'href="#lentilRitual"') : sign(T.resume.action, `href="#wishEditor/${Journey.resume()}"`)}</div>`
+  });
+
+  Screens.wishes = mode => mode === 'review' && !Store.isSealed() ? reviewPage() : ({
     cls: 'paper',
     html: `${topbar('dashboard')}<div class="body">
       ${heading('სურვილები', `${Store.count()} / 12 სურვილი, ახდა ${Store.fulfilled()}`)}
@@ -339,13 +352,13 @@
         const text = await file.text();
         e.target.value = '';
         UI.dialog('ასლის აღდგენა', 'ამჟამინდელი ჩანაწერები ფაილის შიგთავსით შეიცვლება.', 'აღდგენა', () => {
-          try { Store.importJSON(text); toast('მონაცემები აღდგა.'); App.render(); }
+          try { Store.importJSON(text); Journey.forget(); toast('მონაცემები აღდგა.'); App.render(); }
           catch { toast('ფაილი ვერ წავიკითხე. არაფერი შეცვლილა.'); }
         });
       });
       $('[data-restart]', root).addEventListener('click', () => UI.dialog('თავიდან დაწყება', 'მარცვლები დაცარიელდება. ამჟამინდელი ჩანაწერების ასლი ჩამოიტვირთება ფაილად, რომ აღდგენა შეძლო.', 'თავიდან დაწყება', () => {
         Exporter.download(new Blob([Store.exportJSON()], { type: 'application/json' }), `12-marcvali-${CONFIG.year}.json`);
-        if (Store.restart()) go('intro'); else toast(T.saveFailed);
+        if (Store.restart()) { Journey.forget(); go('intro'); } else toast(T.saveFailed);
       }));
       $('[data-sample]', root).addEventListener('click', () => {
         const ok = Store.IDS.every((id, i) => Store.wish(id) || Store.saveWish(id, T.sample[i], ''));

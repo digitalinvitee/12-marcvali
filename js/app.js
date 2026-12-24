@@ -19,8 +19,23 @@ UI.dialog = (title, body, confirmLabel, onConfirm) => {
 };
 
 window.App = {
+  route: location.hash.slice(1),
+
+  /* The address changes, the page and the history do not. */
+  rename(route) { history.replaceState(history.state, '', '#' + route); this.route = route; },
+  /* Another page takes the place of this one: the Back button will not return here. */
+  replace(route) { this.rename(route); this.render(); },
+  /* Leaves a page for good: one step back when it was opened from there, otherwise the other page takes its place. */
+  leave(route) {
+    if (history.state?.from !== route) { this.replace(route); return; }
+    const here = this.route;
+    history.back();
+    setTimeout(() => { if (this.route === here) this.replace(route); }, 600);
+  },
+
   /* keepScroll: re-render the same screen after an edit */
   render(keepScroll) {
+    this.unmount?.(); this.unmount = null;
     Motion.cancel();
     // a transition may hand something over to the next screen, once
     this.arrived = this.carry; this.carry = null;
@@ -30,10 +45,11 @@ window.App = {
     const root = document.getElementById('app');
     const y = scrollY;
     root.innerHTML = `<div class="screen ${view.cls}"${keepScroll ? ' style="animation:none"' : ''}>${view.html}</div>`;
-    view.mount?.(root);
+    const unmount = view.mount?.(root);
+    this.unmount = typeof unmount === 'function' ? unmount : null;
     document.querySelector('meta[name="theme-color"]').content = view.cls.startsWith('paper') && !view.cls.includes('dawn') ? '#F5EBDD' : '#130C16';
     if (keepScroll) scrollTo(0, y);
-    else { scrollTo(0, 0); root.focus({ preventScroll: true }); }
+    else { scrollTo(0, 0); if (!root.contains(document.activeElement)) root.focus({ preventScroll: true }); }
   }
 };
 
@@ -44,7 +60,18 @@ document.addEventListener('click', e => {
   button.outerHTML = UI.soundButton();
 });
 
-addEventListener('hashchange', () => { document.getElementById('dialog').close(); App.render(); });
+/* every step in the history remembers the page it was opened from */
+if (!history.state) history.replaceState({ from: null }, '');
+addEventListener('hashchange', () => {
+  if (!history.state) history.replaceState({ from: App.route }, '');
+  App.route = location.hash.slice(1);
+  document.getElementById('dialog').close();
+  App.render();
+});
+/* something was saved in another tab, or this page was frozen meanwhile; a page with unfinished text looks at it on its next save */
+const refresh = () => { if (Store.sync() && !document.querySelector('.writing, .pages, dialog[open]')) App.render(true); };
+addEventListener('storage', refresh);
+addEventListener('pageshow', e => { if (e.persisted) refresh(); });
 window.visualViewport?.addEventListener('resize', () => {
   document.documentElement.style.setProperty('--vvh', window.visualViewport.height + 'px');
 });

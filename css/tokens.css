@@ -29,6 +29,7 @@
   --display-tracking: 0;
 
   --t-hero: min(8.2cqw, 2rem);
+  --t-ask: clamp(1.375rem, 7cqw, 1.6875rem);
   --t-title: 1.25rem;
   --t-action: clamp(1.0625rem, 5.5cqw, 1.1875rem);
   --t-quiet: clamp(1rem, 4.9cqw, 1.0625rem);
@@ -43,7 +44,8 @@
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-l: env(safe-area-inset-left, 0px);
   --safe-r: env(safe-area-inset-right, 0px);
-  --vvh: 100dvh;
+  --vvh: 100dvh;   /* the height that is really visible; js/app.js and js/editor.js keep it true while a keyboard is open */
+  --vvt: 0px;
 
   /* ---- motion ---- the same four lengths are in js/core3d.js as Motion.T */
   --t-press: 150ms;

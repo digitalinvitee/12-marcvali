@@ -10,9 +10,9 @@ window.Motion = {
     if (this.calm || !window.gsap || document.hidden) { then(); return; }
     this.busy = true;
     let finished = false;
-    const finish = go => { if (finished) return; finished = true; this.busy = false; this.stop = null; if (go) then(); };
+    const finish = go => { if (finished) return; finished = true; this.busy = false; this.stop = null; tl.kill(); if (go) then(); };
     const tl = gsap.timeline({ onComplete: () => finish(true) });
-    this.stop = () => { tl.kill(); finish(false); };
+    this.stop = () => finish(false);
     build(tl);
     // a throttled tab must never trap the user on a half-finished transition
     setTimeout(() => finish(true), tl.duration() * 1000 + 1200);

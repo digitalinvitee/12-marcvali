@@ -1,4 +1,4 @@
-/* Screens 01–06. Each returns { cls, html, mount(root) }. */
+/* Screens 01–06. Each returns { cls, html, mount(root) }; mount may return a function that is called when the page is left. */
 window.Screens = window.Screens || {};
 
 window.UI = {
@@ -22,25 +22,30 @@ window.UI = {
     stage.every((t, dt, light) => { const lit = flame.grow * light; gleam.style.opacity = Math.min(1, lit * lit * .85).toFixed(3); });
   },
   berry: (i, state) => `<span class="dot ${state}" style="--col:${Art.SPOTS[i][6] % 3}; --row:${Math.floor(Art.SPOTS[i][6] / 3)}" aria-hidden="true"></span>`,
-  states: () => Store.IDS.map(id => { const w = Store.wish(id); return !w ? 'empty' : w.status === 'done' ? 'done' : 'saved'; }),
+  states: () => Store.IDS.map(id => { const w = Store.wish(id); return !w ? (Store.draft(id) ? 'draft' : 'empty') : w.status === 'done' ? 'done' : 'saved'; }),
 };
 
-/* 01 */
+/* 01. Whoever has already begun goes on from here; the way under the table stays open for a second look. */
 Screens.intro = () => {
+  const begun = Journey.begun(), count = Store.count(), whole = begun && count === 12;
+  const table = 'შეძვერი მაგიდის ქვეშ';
   return {
     cls: 'night full photo lamplit',
     html: `${UI.topbar('', true)}
       <div class="scene">${Scenes.nightScene()}</div>
       <div class="body under">
         <h1 class="hero">წელიწადის ყველაზე<br>ჯადოსნურ ღამეს...</h1>
-        <p class="lead">12 მარცვალი. 12 სურვილი.<br>წელი, რომელსაც თავად შექმნი.</p>
-        ${UI.sign('შეძვერი მაგიდის ქვეშ', 'href="#underTable"')}
+        ${begun ? `<p class="lead">${whole ? T.milestones[12] : count ? T.wish.kept(count) : T.resume.draft}</p>
+        <div class="actions">${UI.sign(whole ? T.resume.all : T.resume.action, `href="#${whole ? 'grapes' : 'wishEditor/' + Journey.resume()}" data-resume`)}${UI.link(table, 'href="#underTable" data-table')}</div>`
+        : `<p class="lead">12 მარცვალი. 12 სურვილი.<br>წელი, რომელსაც თავად შექმნი.</p>
+        ${UI.sign(table, 'href="#underTable" data-table')}`}
       </div>`,
     mount(root) {
       const night = Scenes.mountNight(root), screen = UI.$('.screen', root);
       Scenes.ignite(night, !App.lit); App.lit = true;
       UI.glint(root, night);
-      UI.$('.sign', root).addEventListener('click', e => {
+      UI.$('[data-resume]', root)?.addEventListener('click', () => Journey.freshen());
+      UI.$('[data-table]', root).addEventListener('click', e => {
         if (e.ctrlKey || e.metaKey || Motion.calm) return;
         e.preventDefault();
         Scenes.descend(night, screen, () => { App.carry = 'above'; go('underTable'); });
@@ -72,26 +77,36 @@ Screens.underTable = () => ({
   }
 });
 
-/* 03 */
+/* 03. One bunch, three moments: wishes are being gathered, all twelve are here, or the year is sealed. */
 Screens.grapes = () => {
-  const count = Store.count(), states = UI.states();
-  const next = states.indexOf('empty');
+  const count = Store.count(), states = UI.states(), sealed = Store.isSealed(), whole = count === 12 && !sealed;
+  const resting = Journey.resting(), next = Store.IDS.indexOf(Journey.resume());   // the grape whose turn it is
   const justSaved = App.flash; App.flash = undefined;
-  const sealed = Store.isSealed();
   const name = i => i >= 0 ? Icons.month(i) + T.months[i] : '';
-  const [target, label] = sealed ? ['dashboard', `ჩემი ${CONFIG.year}`] : ['lentilRitual', 'სურვილების დალუქვა'];
+  const br = list => list.join('<br>');
+  const words = sealed ? `
+        <h1 class="hero">თორმეტივე აქ არის.</h1>
+        <p class="lead">შეეხე მარცვალს და გაიხსენე.</p>
+        <p class="tally complete"><span class="month"></span><span>${T.bunch.of(count)}</span></p>
+        ${UI.sign(`ჩემი ${CONFIG.year}`, 'href="#dashboard"')}`
+    : whole ? `
+        <h1 class="hero">${br(T.complete.title)}</h1>
+        <p class="lead">${br(T.complete.lead)}</p>
+        <div class="actions">${UI.sign(T.complete.action, 'href="#lentilRitual"')}${UI.link(T.complete.review, 'href="#wishes/review"')}</div>`
+    : `
+        <h1 class="hero">${br(T.bunch.title)}</h1>
+        <p class="lead">${resting ? T.bunch.rest : T.bunch.lead}</p>
+        <p class="tally"><span class="month">${name(next)}</span><span>${T.bunch.of(count)}</span></p>
+        <p class="caption">${br(T.bunch.months)}</p>
+        ${Journey.begun() || resting ? UI.sign(T.resume.action, `href="#wishEditor/${Store.IDS[next]}" data-resume`) : ''}`;
   return {
     cls: 'night full lamplit',
     html: `${UI.topbar(sealed ? 'dashboard' : 'underTable', true)}
       <div class="scene vineyard"><div class="cluster-wrap">${Cluster.html(states, { interactive: true, months: T.months, active: next })}</div></div>
-      <div class="body under">
-        <h1 class="hero">${count === 12 ? 'თორმეტივე აქ არის.' : 'თორმეტი მარცვალი'}</h1>
-        <p class="lead">${sealed ? 'შეეხე მარცვალს და გაიხსენე.' : count === 12 ? 'შეეხე მარცვალს,<br>თუ რამის შეცვლა გინდა.' : 'შეეხე მარცვალს და ჩაიფიქრე.'}</p>
-        <p class="tally${count === 12 ? ' complete' : ''}"><span class="month" aria-live="polite">${name(next)}</span><span>${count} / 12 სურვილი</span></p>
-        ${count === 12 ? UI.sign(label, `href="#${target}"`) : '<p class="caption">თვე შენი დასაფიქრებელი წერტილია და არა სურვილის ვადა.</p>'}
+      <div class="body under">${words}
       </div>`,
     mount(root) {
-      const tip = UI.$('.tally .month', root), grapes = UI.$$('.grape', root);
+      const tip = UI.$('.tally .month', root), grapes = UI.$$('.grape', root), last = App.arrived?.last;
       let bunch = null;
       const place = i => {
         const box = UI.$('.cluster-wrap', root).getBoundingClientRect(), g = grapes[i].getBoundingClientRect();
@@ -99,96 +114,50 @@ Screens.grapes = () => {
       };
       Cluster.mount(root, states, {}, api => {
         bunch = api;
-        if (next >= 0) { // the next month waits, glowing softly
-          api.berries[next].glow = .42;
-          if (Motion.calm || !window.gsap) api.redraw(); else gsap.to(api.berries[next], { glow: .16, duration: 1.9, delay: 1.2, ease: 'sine.inOut', yoyo: true, repeat: -1 });
+        if (next >= 0) { // the grape whose turn it is: lit from inside, breathing, a soft light wandering over it
+          Object.assign(api.berries[next], { glow: .34, wake: 1 });
+          if (Motion.calm || !window.gsap) api.redraw(); else gsap.to(api.berries[next], { glow: .12, wake: .7, duration: 2.1, delay: .9, ease: 'sine.inOut', yoyo: true, repeat: -1 });
         }
-        if (justSaved !== undefined) {
+        if (last !== undefined) { // the twelfth grape, just turned to gold, joins the others; then the light goes through all of them
+          api.nudge(last, .9);
+          if (!Motion.calm && window.gsap) gsap.fromTo(api.berries[last], { glow: .95 }, { glow: 0, duration: 1.6, ease: 'power2.out' });
+          Dust.burst(UI.$('.cluster-wrap', root), { ...place(last), count: 46, reach: 130, life: 2 });
+          Cluster.sweep(api, .7);
+        } else if (justSaved !== undefined) {
           const b = api.berries[justSaved];
           api.nudge(justSaved, .8);
           if (!Motion.calm && window.gsap) gsap.fromTo(b, { glow: .9 }, { glow: 0, duration: 1.8, ease: 'power2.out' });
           Dust.burst(UI.$('.cluster-wrap', root), { ...place(justSaved), count: 34, reach: 90, life: 1.7 });
-        } else if (!App.met) Cluster.arrive(api);
+        } else if (whole) Cluster.sweep(api, .5);
+        else if (!App.met) Cluster.arrive(api);
         App.met = true;
       });
+      if (last !== undefined) Motion.enter(UI.$$('.hero, .lead, .actions > *', root), { delay: .6, stagger: .14, duration: .7 });
+      let leaving = false;
+      const open = i => {
+        if (leaving) return;
+        leaving = true;
+        bunch?.nudge(i, .5);
+        Cluster.approach(root, i, bunch, at => { App.carry = at && { grape: at }; go(sealed ? `wishDetail/${Store.IDS[i]}` : `wishEditor/${Store.IDS[i]}`); });
+      };
       grapes.forEach(g => {
         const i = Number(g.dataset.month);
-        const open = () => {
-          bunch?.nudge(i);
-          Cluster.approach(root, i, () => go(Store.isSealed() ? `wishDetail/${Store.IDS[i]}` : `wishEditor/${Store.IDS[i]}`));
-        };
-        g.addEventListener('click', open);
-        g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
-        ['pointerenter', 'focus'].forEach(type => g.addEventListener(type, () => { tip.innerHTML = name(i); bunch?.hover(i, true); }));
-        ['pointerleave', 'blur'].forEach(type => g.addEventListener(type, () => { tip.innerHTML = name(next); bunch?.hover(i, false); }));
+        g.addEventListener('click', () => open(i));
+        g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(i); } });
+        ['pointerenter', 'focus'].forEach(type => g.addEventListener(type, () => { if (tip) tip.innerHTML = name(i); bunch?.hover(i, true); }));
+        ['pointerleave', 'blur'].forEach(type => g.addEventListener(type, () => { if (tip) tip.innerHTML = name(next); bunch?.hover(i, false); }));
+      });
+      UI.$('[data-resume]', root)?.addEventListener('click', e => {
+        Journey.freshen();
+        if (e.ctrlKey || e.metaKey) return;
+        e.preventDefault(); open(next);
       });
       if (count >= 11 && !sealed) Lentils.load();
     }
   };
 };
 
-/* 04 */
-Screens.wishEditor = id => {
-  const i = Store.IDS.indexOf(id);
-  if (i < 0) return Screens.grapes();
-  if (Store.isSealed()) return Screens.wishDetail(id);
-  const saved = Store.wish(id), draft = Store.edition().drafts[id];
-  const text = draft ? draft.text : saved?.text || '';
-  const step = draft ? draft.step : saved?.step || '';
-  return {
-    cls: 'night',
-    html: `${UI.topbar('grapes')}
-      <form class="body" novalidate>
-        ${SoloGrape.html(i, saved?.status === 'done')}
-        ${UI.tally(i, `${i + 1} / 12`)}
-        <h1 class="headline">ჩაიფიქრე, რომ ახდეს.</h1>
-        <label class="field"><span>ჩემი სურვილი</span>
-          <textarea class="input wish" name="wish" rows="2" maxlength="280" placeholder="ჩემი ყველაზე დიდი სურვილია...">${UI.esc(text)}</textarea></label>
-        <label class="field"><span>ერთი პატარა ნაბიჯი ამ სურვილისკენ <small>(არასავალდებულო)</small></span>
-          <input class="input" name="step" maxlength="160" autocomplete="off" placeholder="რისი გაკეთება შემიძლია?" value="${UI.esc(step)}"></label>
-        <p class="error" role="alert"></p>
-        <div class="actions">${UI.sign('შენახვა და გაგრძელება', 'type="submit"', 'button')}${UI.link('მოგვიანებით შევავსებ', 'type="button" data-later', { tag: 'button' })}</div>
-      </form>`,
-    mount(root) {
-      const form = UI.$('form', root), error = UI.$('.error', root), level = Grapes3D.LEVEL[saved ? 'saved' : 'empty'];
-      let berry = null;
-      // the longer the thought, the warmer the grape
-      const warm = () => {
-        if (!berry) return;
-        const glow = .05 + .36 * (1 - Math.exp(-form.wish.value.trim().length / 34));
-        if (Motion.calm || !window.gsap) { berry.glow = glow; solo.redraw(); } else gsap.to(berry, { glow, duration: .9, ease: 'power2.out', overwrite: 'auto' });
-      };
-      let solo = null;
-      SoloGrape.mount(root, i, level, (api, b) => { solo = api; berry = b; warm(); });
-      const keepDraft = () => {
-        const value = { text: form.wish.value, step: form.step.value };
-        const unchanged = value.text === (saved?.text || '') && value.step === (saved?.step || '');
-        const ok = Store.commit(ed => { if (unchanged) delete ed.drafts[id]; else ed.drafts[id] = value; });
-        if (!ok) error.textContent = T.saveFailed;
-      };
-      form.addEventListener('input', () => { error.textContent = ''; keepDraft(); warm(); });
-      form.addEventListener('focusin', e => setTimeout(() => e.target.scrollIntoView({ block: 'center', behavior: 'smooth' }), 300));
-      UI.$('[data-later]', root).addEventListener('click', () => go('grapes'));
-      form.addEventListener('submit', e => {
-        e.preventDefault();
-        if (!form.wish.value.trim()) { error.textContent = 'ჩაწერე სურვილი, რომ შევინახოთ.'; form.wish.focus(); return; }
-        if (!Store.saveWish(id, form.wish.value, form.step.value)) { error.textContent = T.saveFailed; return; }
-        App.flash = i;
-        if (!saved && Store.count() === 12) { Sound.play('complete'); toast('თორმეტივე სურვილი შენახულია.'); }
-        else { Sound.play('save'); toast('სურვილი შენახულია.'); }
-        document.activeElement?.blur();
-        Motion.leave(tl => {
-          if (!berry) { tl.to({}, { duration: .01 }); return; }
-          solo.nudge(0, 1.4);
-          Dust.burst(UI.$('.solo', root), { x: 75, y: 84, count: 46, reach: 120, life: 1.4 });
-          if (!saved) tl.add(Cluster.gild([berry], Grapes3D.LEVEL.saved, { duration: .8 }), 0);
-          tl.to(UI.$$('form > *:not(.solo)', root), { autoAlpha: 0, duration: .35 }, .1)
-            .to(UI.$('.solo', root), { autoAlpha: 0, scale: .7, y: 60, duration: .4, ease: 'power2.in' }, .7);
-        }, () => go('grapes'));
-      });
-    }
-  };
-};
+/* 04: js/editor.js */
 
 /* 05 */
 Screens.lentilRitual = () => {
