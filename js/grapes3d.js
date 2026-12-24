@@ -1,0 +1,335 @@
+/* The berries of the owner's photo (art/grapes.webp, nine portraits) as bodies that can move: candlelight breathes on them,
+   they shade their neighbours, glow from inside and are dusted with gold that travels across the skin. */
+window.Grapes3D = (() => {
+  const MAX = 12, BLEED = 26;
+  const LEVEL = { empty: 0, saved: .3, sealed: .47, done: 1 };
+
+  const UNIFORMS = `
+    uniform vec4 uView; uniform float uPx, uLight, uShadow, uReach; uniform int uCount; uniform int uOrder[${MAX}]; uniform vec3 uKey;
+    uniform vec4 uPos[${MAX}];  // x, y, z, scale
+    uniform vec4 uDim[${MAX}];  // rx, ry, tilt, seed
+    uniform vec4 uMat[${MAX}];  // gold level, gold front glow, inner glow, direction of the stem
+    uniform vec2 uTile[${MAX}]; // place of the portrait in the picture`;
+
+  // one quad per berry, drawn back to front
+  const VERTEX = UNIFORMS + `
+    out vec2 vP; flat out int vI;
+    void main(){
+      int i = uOrder[gl_InstanceID]; vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1)*2. - 1.;
+      vP = uPos[i].xy + c*(max(uDim[i].x, uDim[i].y)*uPos[i].w*uReach + 2.*uPx); vI = i;
+      vec2 q = (vP - uView.xy)/uView.zw*2. - 1.; gl_Position = vec4(q.x, -q.y, 0., 1.);
+    }`;
+
+  const LOCAL = `
+    in vec2 vP; flat in int vI; out vec4 outColor;
+    ${GL.NOISE}
+
+    vec2 toLocal(int i, vec2 p){
+      vec2 d = p - uPos[i].xy; float c = cos(uDim[i].z), s = sin(uDim[i].z);
+      return vec2(c*d.x + s*d.y, -s*d.x + c*d.y) / max(uPos[i].w, .001) / uDim[i].xy;
+    }`;
+
+  const BACKDROP = UNIFORMS + LOCAL + `
+    void main(){
+      float r = length(toLocal(vI, vP));
+      float halo = (uMat[vI].z*exp(-max(0., r - 1.)*4.6) + uMat[vI].y*exp(-max(0., r - 1.)*3.2)) * smoothstep(2.3, 1.5, r) * uPos[vI].w;
+      float ground = smoothstep(1.32, .74, length(toLocal(vI, vP - vec2(5.,10.))));
+      outColor = vec4(vec3(.27,.125,.045)*halo, ground*uShadow);   // premultiplied: colour without alpha adds light
+    }`;
+
+  const BODY = UNIFORMS + LOCAL + `
+    uniform sampler2D uBerries;
+
+    vec3 portrait(int i, vec2 e, float blur){ return texture(uBerries, (uTile[i] + .5 + e*(.5/1.1))/3., blur).rgb; }
+
+    // what the gold sees: a dark room with candlelight falling from the upper left, like on the photo
+    vec3 room(vec3 R){
+      vec3 c = mix(vec3(.030,.016,.012), vec3(.12,.060,.040), smoothstep(-.4, 1., R.y));
+      c += vec3(1.,.82,.52) * pow(max(dot(R, normalize(vec3(-.52,-.62,.58))), 0.), 5.) * .85 * uLight;
+      return c + vec3(1.,.46,.17) * pow(max(dot(R, normalize(vec3(.62,.66,.42))), 0.), 6.) * .4 * uLight;
+    }
+
+    vec3 shade(int i, vec2 p, vec2 e, float r){
+      vec4 dim = uDim[i], mat = uMat[i];
+      float h = sqrt(max(0., 1. - r*r)), ct = cos(dim.z), st = sin(dim.z);
+      vec3 nl = normalize(vec3(e.x/dim.x, e.y/dim.y, h/dim.x));
+      vec3 N = vec3(ct*nl.x - st*nl.y, st*nl.x + ct*nl.y, nl.z);
+      vec3 P = vec3(p, uPos[i].z + h*dim.x*uPos[i].w);
+
+      // neighbours: contact and soft shadow
+      vec3 toKey = uKey - P, L = normalize(toKey);
+      float ao = 1., shadow = 1.;
+      for (int j = 0; j < uCount; j++) {
+        if (j == i) continue;
+        float R = .5*(uDim[j].x + uDim[j].y)*uPos[j].w;
+        vec3 oc = uPos[j].xyz - P; float d = length(oc);
+        ao *= 1. - .82*clamp(dot(N, oc/d) + .15, 0., 1.) * min(1., R*R/(d*d));
+        float b = dot(oc, L);
+        if (b > 0.) shadow *= mix(1., smoothstep(R*.62, R*1.22, sqrt(max(0., d*d - b*b))), smoothstep(0., R*.7, b));
+      }
+
+      // the photo, breathing with the flame; a grape that keeps a wish is lit, the others wait in half-light
+      vec3 photo = portrait(i, e, -.35);
+      float lit = smoothstep(0., .3, mat.x), dusk = mix(.56, 1., ao) * mix(.72, 1., shadow);
+      vec3 color = photo * mix(1., 1.2, lit) * (1. + .9*(uLight - .94)) * mix(vec3(.62,.42,.42), vec3(1.), dusk);
+
+      // light inside the flesh
+      vec3 flesh = portrait(i, e, 3.6);
+      float core = exp(-pow(length(e - vec2(.06,.16)) * 1.25, 2.)), rim = pow(1. - h, 2.2);
+      color += (color*(1.5*core + .7) + flesh*core*.5 + vec3(.50,.20,.05)*core*.4 + vec3(.9,.46,.16)*rim*.5) * mat.z * .85;
+
+      // gold dust falls from the stem side: single grains first, a closed skin of gold behind them
+      vec3 q = vec3(e, h) + dim.w*17.3;
+      vec2 w = vec2(ct*e.x - st*e.y, st*e.x + ct*e.y);
+      float along = dot(w, vec2(-sin(mat.w), cos(mat.w)))*.5 + .5, field = along + (fbm(q*2.7) - .5)*.26;
+      float T = mat.x*1.5 - .2, grain = .5*noise(q*23.) + .5*noise(q*47. + 5.);
+      float gold = smoothstep(-.05, .05, clamp((T - field)*2.6 + .28, 0., 1.3) - mix(.22, 1.02, smoothstep(.25, .75, grain)));
+      if (gold > 0.) {
+        vec3 g = q*7.; float a = fbm(g), k = .10;
+        vec3 G = normalize(N - vec3(fbm(g + vec3(k,0,0)) - a, fbm(g + vec3(0,k,0)) - a, 0.)/k*.16);
+        vec3 S = vec3(2.*G.z*G.x, 2.*G.z*G.y, 2.*G.z*G.z - 1.);
+        vec3 f0 = mix(vec3(.98,.60,.19), vec3(.86,.43,.11), smoothstep(.45,.7, fbm(q*3.3 + 2.)));
+        vec3 sky = room(S) + vec3(.13,.10,.08)*smoothstep(.5,-.9, S.y) + vec3(.05,.03,.02);
+        float wrap = clamp((dot(N, L) + .38)/1.38, 0., 1.);
+        vec3 leaf = f0 * (sky*.95 + vec3(1.,.74,.46)*(.16*wrap*wrap + 1.7*pow(max(dot(S, L), 0.), 14.))*uLight) * mix(.3, 1., dusk);
+        leaf += f0 * pow(1. - N.z, 4.) * .22;
+        leaf = film(leaf * (.8 + .42*a) + f0*mat.z*.16);
+        vec3 drops = max(photo - flesh, 0.);   // the drops of water stay on top of the gold
+        color = mix(color, leaf + drops*.3, gold);
+      }
+      color += vec3(1.,.62,.26) * exp(-abs(field - T)*13.) * mat.y;
+      return color;
+    }
+
+    void main(){
+      vec2 e = toLocal(vI, vP); float r = length(e);
+      float cover = clamp((1. - r)*uDim[vI].x*uPos[vI].w/uPx + .5, 0., 1.);
+      if (cover <= 0. || uPos[vI].w < .01) discard;
+      outColor = vec4(min(shade(vI, vP, e, min(r, 1.)), 1.), 1.)*cover;
+    }`;
+
+  let canvas = null, gl = null, body = null, backdrop = null, live = null, failed = !GL.supported, loading = null, photographed = false;
+
+  async function picture() {
+    const photo = await createImageBitmap(await (await fetch('art/grapes.webp')).blob());
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, photo); gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.useProgram(body.p); gl.uniform1i(body.u.uBerries, 3); gl.activeTexture(gl.TEXTURE0);
+    photographed = true;
+  }
+
+  /* Compiles in the background from app start; resolves true when berries can be drawn. */
+  function load() {
+    return loading ||= (async () => {
+      if (failed) return false;
+      try {
+        canvas = document.createElement('canvas');
+        canvas.className = 'grape-gl';
+        canvas.setAttribute('aria-hidden', 'true');
+        gl = GL.context(canvas);
+        GL.bindNoise(gl);
+        gl.bindVertexArray(gl.createVertexArray());
+        canvas.addEventListener('webglcontextlost', () => { failed = true; live?.stop(); document.querySelectorAll('.cluster3d.gl').forEach(el => el.classList.remove('gl')); });
+        [body, backdrop] = await GL.programs(gl, [[VERTEX, BODY], [VERTEX, BACKDROP]]);
+        await picture();
+        return !failed;
+      } catch (err) { console.warn('3D grapes unavailable:', err.message); failed = true; return false; }
+    })();
+  }
+  const ready = () => !failed && photographed;
+
+  const CLUSTER_VIEW = [18, 0, 324, 428];
+  const KEY = [40, -60, 260];   // where the light comes from on the photo
+  const berry = ([x, y, tilt, rx, ry, z, tile], i) => ({ x, y, z, tilt: tilt * Math.PI / 180, rx, ry, tile, seed: (i * .618 + .13) % 1, stem: ((i * 5) % 7 - 3) * .09 });
+  const clusterBerries = () => Art.SPOTS.map(berry);
+
+  function draw(state, t) {
+    const { berries, view, shadow } = state, n = berries.length;
+    const pos = new Float32Array(MAX * 4), dim = new Float32Array(MAX * 4), mat = new Float32Array(MAX * 4), tile = new Float32Array(MAX * 2);
+    berries.forEach((b, i) => {
+      pos.set([b.x + b.ox, b.y + b.oy, b.z, b.scale], i * 4);
+      dim.set([b.rx, b.ry, b.tilt + b.ox * .012, b.seed], i * 4);
+      mat.set([b.gold, b.front, b.glow + b.hover * .24, b.stem], i * 4);
+      tile.set([b.tile % 3, Math.floor(b.tile / 3)], i * 2);
+    });
+    const order = berries.map((_, i) => i).sort((a, b) => berries[a].z - berries[b].z);
+    const [x, y, w, h] = view, m = state.bleed;
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    for (const [prog, reach] of [[backdrop, 2.4], [body, 1.06]]) {
+      const u = prog.u;
+      gl.useProgram(prog.p);
+      gl.uniform4f(u.uView, x - m, y - m, w + 2 * m, h + 2 * m);
+      gl.uniform1f(u.uPx, (w + 2 * m) / canvas.width);
+      gl.uniform1f(u.uReach, reach);
+      gl.uniform1f(u.uLight, Candle.level(t) * state.light);
+      gl.uniform1f(u.uShadow, shadow);
+      gl.uniform1i(u.uCount, n);
+      gl.uniform1iv(u.uOrder, order);
+      gl.uniform3fv(u.uKey, state.key);
+      gl.uniform4fv(u.uPos, pos); gl.uniform4fv(u.uDim, dim); gl.uniform4fv(u.uMat, mat); if (u.uTile) gl.uniform2fv(u.uTile, tile);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+    }
+  }
+
+  function size(state, box) {
+    const m = state.bleed, [, , w, h] = state.view;
+    const cssW = box.width * (w + 2 * m) / w, cssH = box.height * (h + 2 * m) / h;
+    canvas.width = Math.max(2, Math.round(cssW * state.density));
+    canvas.height = Math.max(2, Math.round(cssH * state.density));
+    Object.assign(canvas.style, {
+      left: -m / w * 100 + '%', top: -m / h * 100 + '%', width: (w + 2 * m) / w * 100 + '%', height: (h + 2 * m) / h * 100 + '%'
+    });
+  }
+
+  /* host: positioned element with the aspect ratio of view. Returns a controller or null. */
+  function mount(host, options = {}) {
+    if (!ready()) return null;
+    live?.stop();
+    const state = {
+      berries: (options.berries || clusterBerries()).map(b => ({ ox: 0, oy: 0, vx: 0, vy: 0, scale: 1, gold: 0, front: 0, glow: 0, hover: 0, hoverTo: 0, ...b })),
+      view: options.view || CLUSTER_VIEW, bleed: options.bleed ?? BLEED,
+      key: options.key || KEY, light: options.light ?? 1, shadow: options.shadow ?? 0,
+      density: Math.min(window.devicePixelRatio || 1, 2), sway: options.sway ?? 0, until: 0
+    };
+    host.append(canvas);
+    host.classList.add('gl');
+    size(state, { width: host.offsetWidth, height: host.offsetHeight });
+    const parts = options.parts || [];
+    let slow = 0, frames = 0, odd = false, removeJob = null, observer = null;
+
+    const step = (t, dt) => {
+      if (!canvas.isConnected || !host.contains(canvas)) { api.stop(); return; }
+      let moving = 0;
+      state.berries.forEach((b, i) => {
+        // a breath of air reaches a random berry now and then
+        if (Math.random() < dt * .05) b.vx += (Math.random() - .5) * 26;
+        b.vx += (-90 * b.ox - 7 * b.vx) * dt; b.vy += (-110 * b.oy - 8 * b.vy) * dt;
+        b.ox += b.vx * dt; b.oy += b.vy * dt;
+        b.hover += (b.hoverTo - b.hover) * Math.min(1, dt * 9);
+        moving = Math.max(moving, Math.abs(b.vx) / 30, Math.abs(b.vy) / 30, Math.abs(b.hoverTo - b.hover) * 5);
+        if (parts[i]) parts[i].setAttribute('transform', `translate(${(b.x + b.ox).toFixed(2)} ${(b.y + b.oy).toFixed(2)}) scale(${Math.max(.001, b.scale).toFixed(3)})`);
+      });
+      if (state.sway) host.style.transform = `rotate(${(state.sway * (Math.sin(t * .62) + .5 * Math.sin(t * 1.07 + 1))).toFixed(3)}deg)`;
+      // lower the resolution once if the device cannot keep up
+      if (++frames > 20 && dt > .030) slow++;
+      if (slow > 25 && state.density > 1) { state.density = Math.max(1, state.density * .7); slow = 0; frames = 0; size(state, { width: host.offsetWidth, height: host.offsetHeight }); }
+      // at rest only the candle flickers, and half the frames are enough for that
+      odd = !odd;
+      if (odd && moving < 1 && !window.gsap?.isTweening(state.berries)) return;
+      draw(state, t);
+    };
+
+    const api = {
+      berries: state.berries, state,
+      nudge(i, force = 1) {
+        const from = state.berries[i];
+        state.berries.forEach((b, j) => {
+          const dx = b.x - from.x, dy = b.y - from.y, d = Math.hypot(dx, dy);
+          if (j === i) { b.vy -= 70 * force; return; }
+          if (d < 130) { b.vx += dx / d * 95 * force * (1 - d / 130); b.vy += dy / d * 95 * force * (1 - d / 130); }
+        });
+      },
+      hover(i, on) { state.berries[i].hoverTo = on ? 1 : 0; },
+      redraw() { draw(state, 1); },
+      stop() { removeJob?.(); removeJob = null; observer?.disconnect(); if (live === api) live = null; }
+    };
+    live = api;
+    observer = new ResizeObserver(() => { const box = { width: host.offsetWidth, height: host.offsetHeight }; if (box.width) { size(state, box); draw(state, 1); } });
+    observer.observe(host);
+    if (options.still || Motion.calm) draw(state, 1);
+    else removeJob = Loop.add(step);
+    return api;
+  }
+
+  /* Renders a cluster at an exact pixel width for story cards and wallpapers. */
+  function snapshot(width, level = LEVEL.saved) {
+    if (!ready()) return null;
+    const previous = live, keep = [canvas.width, canvas.height];
+    const state = { berries: clusterBerries().map(b => ({ ...b, ox: 0, oy: 0, scale: 1, gold: level, front: 0, glow: .12, hover: 0 })), view: CLUSTER_VIEW, bleed: 0, key: KEY, light: .98, shadow: 0 };
+    canvas.width = width; canvas.height = Math.round(width * 428 / 324);
+    draw(state, 1);
+    const copy = document.createElement('canvas');
+    copy.width = canvas.width; copy.height = canvas.height;
+    copy.getContext('2d').drawImage(canvas, 0, 0);
+    [canvas.width, canvas.height] = keep;
+    previous?.redraw();
+    return copy;
+  }
+
+  return { load, ready, mount, snapshot, berry, LEVEL };
+})();
+
+/* The full bunch: branch and leaves behind, the berries, one leaf in front, and an accessible control for every grape. */
+window.Cluster = {
+  html(states, opts = {}) {
+    return `<div class="cluster3d ${opts.cls || ''}"><img class="vine" src="art/vine-back.webp" alt="" draggable="false">${Art.grapeCluster(states, opts)}</div>`;
+  },
+
+  /* then(api) runs at once when the renderer is warm, or later if this bunch is still on screen. */
+  mount(root, states, opts = {}, then = () => {}) {
+    const host = root.querySelector('.cluster3d');
+    if (!host) return;
+    const start = () => {
+      if (!host.isConnected) return;
+      const api = Grapes3D.mount(host, { parts: [...host.querySelectorAll('.grape')], sway: opts.still ? 0 : .32, ...opts });
+      if (!api) return;
+      Object.assign(api, { host, vine: [host.querySelector('.vine'), host.querySelector('.leaf-front')] });
+      api.berries.forEach((b, i) => { b.gold = opts.level ?? Grapes3D.LEVEL[states[i]]; });
+      if (opts.still || Motion.calm) api.redraw();
+      then(api);
+    };
+    if (Grapes3D.ready()) start(); else Grapes3D.load().then(ok => ok && start());
+  },
+
+  /* First meeting: the vine grows in, then the berries swell one after another. */
+  arrive(bunch) {
+    if (Motion.calm || !window.gsap || document.hidden) return;
+    gsap.timeline()
+      .from(bunch.vine, { opacity: 0, duration: 1.3, ease: 'power1.inOut' }, 0)
+      .fromTo(bunch.berries, { scale: 0 }, { scale: 1, duration: .95, ease: 'back.out(1.6)', stagger: .075 }, .4);
+  },
+
+  /* Gold runs over chosen berries up to a level, with a lit edge. */
+  gild(berries, level, { duration = 1.4, stagger = .09, delay = 0, edge = 1 } = {}) {
+    if (Motion.calm || !window.gsap || document.hidden) { berries.forEach(b => { b.gold = level; }); return null; }
+    return gsap.timeline({ delay })
+      .to(berries, { gold: level, duration, ease: 'power2.inOut', stagger }, 0)
+      .to(berries, { front: edge, duration: duration * .35, ease: 'power2.out', stagger }, 0)
+      .to(berries, { front: 0, duration: duration * .7, ease: 'power2.in', stagger }, duration * .5);
+  },
+
+  /* Moves in on one berry until it stands where the editor shows it. */
+  approach(root, i, then) {
+    const wrap = root.querySelector('.cluster-wrap'), part = root.querySelectorAll('.grape')[i];
+    Motion.leave(tl => {
+      const box = wrap.getBoundingClientRect(), hit = part.querySelector('circle').getBoundingClientRect(), page = root.querySelector('.screen').getBoundingClientRect();
+      const x = hit.left + hit.width / 2, y = hit.top + hit.height / 2;
+      gsap.set(wrap, { transformOrigin: `${x - box.left}px ${y - box.top}px` });
+      tl.to(root.querySelectorAll('.body > *:not(.cluster-wrap), .topbar'), { autoAlpha: 0, duration: .3 }, 0)
+        .to(wrap, { x: page.left + page.width / 2 - x, y: Math.max(page.top, 0) + 156 - y, scale: 1.75, duration: .62, ease: 'power2.inOut' }, 0)
+        .to(wrap, { autoAlpha: 0, duration: .22, ease: 'power1.in' }, .44);
+    }, then);
+  }
+};
+
+/* A single large grape for the editor and for the moment a wish comes true. */
+window.SoloGrape = {
+  html: (i, gold = false, cls = '') => `<div class="solo ${cls}" aria-hidden="true">${Art.soloGrape(i, gold)}</div>`,
+  mount(root, i, level, then = () => {}) {
+    const host = root.querySelector('.solo');
+    const start = () => {
+      if (!host.isConnected) return;
+      const api = Grapes3D.mount(host, {
+        berries: [{ ...Grapes3D.berry(Art.closeUp(i), i), gold: level }],
+        view: [-50, -56, 100, 112], bleed: 44, key: [-110, -140, 190]
+      });
+      if (!api) return;
+      if (Motion.calm) api.redraw();
+      then(api, api.berries[0]);
+    };
+    if (Grapes3D.ready()) start(); else Grapes3D.load().then(ok => ok && start());
+  }
+};
