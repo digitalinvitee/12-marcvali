@@ -94,9 +94,8 @@
     /* ---------- drafts ---------- */
     function flush() {
       clearTimeout(timer);
-      if (!dirty) return true;
-      dirty = false;
-      return Store.setDraft(id, wish.value, step.value);
+      if (dirty) dirty = !Store.setDraft(id, wish.value, step.value);
+      return !dirty;
     }
     const keepDraft = () => { if (!flush()) complain(T.saveFailed); };
 
@@ -208,8 +207,8 @@
         return;
       }
       dirty = failed = false; complain('');
-      if (w) { Sound.play('save'); if (origin() === 'grapes') App.flash = i; part(origin()); return; }
-      const count = Store.count(), next = Journey.next(id), message = T.milestones[count] || '';
+      if (w) { if (PWA.offline()) toast(T.pwa.savedHere); Sound.play('save'); if (origin() === 'grapes') App.flash = i; part(origin()); return; }
+      const count = Store.count(), next = Journey.next(id), message = T.milestones[count] || (PWA.offline() ? T.pwa.savedHere : '');
       if (count === 12) { Sound.play('complete'); row(); part('grapes', { gilded: true, message, carry: { last: i } }); return; }
       Sound.play('save');
       if (next) { move(next, true, message); return; }
@@ -270,7 +269,7 @@
 
     const hide = () => { if (document.hidden) flush(); };
     document.addEventListener('visibilitychange', hide);
-    addEventListener('pagehide', flush);
+    addEventListener('pagehide', flush); UI.open.add(flush);
 
     /* ---------- begin ---------- */
     show(first);
@@ -286,6 +285,7 @@
     if (matchMedia('(hover: hover) and (pointer: fine)').matches) wish.focus({ preventScroll: true });
 
     return () => {
+      UI.open.delete(flush);
       if (!flush()) toast(T.saveFailed);
       clearTimeout(saying);
       if (view) ['resize', 'scroll'].forEach(type => view.removeEventListener(type, fit));

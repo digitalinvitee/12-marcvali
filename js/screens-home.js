@@ -40,7 +40,8 @@
         <div class="body">
           ${count && !act.choose ? monthly() : ''}
           <p class="thought">${Days.thought()}</p>
-          <div class="links">${link(T.home.write, 'href="#entry/new"', { icon: 'quill' })}${count && act.route !== 'yearReview' ? link(T.year.title, 'href="#yearReview"', { icon: 'hourglass' }) : ''}</div>
+          <div class="links">${link(T.home.write, 'href="#entry/new"', { icon: 'quill' })}${count && act.route !== 'yearReview' ? link(T.year.title, 'href="#yearReview"', { icon: 'hourglass' }) : ''}
+            ${Backup.due() ? link(T.backup.remind, 'href="#profile/data"', { icon: 'download' }) : PWA.refused() || PWA.installed() ? '' : link(T.pwa.add, `href="#install" data-install ${PWA.offer() ? '' : 'hidden'}`, { icon: 'plus' })}</div>
         </div>${nav('dashboard')}`,
       mount(root) {
         let bunch = null;

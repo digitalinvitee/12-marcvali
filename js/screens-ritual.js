@@ -32,15 +32,18 @@ window.UI = {
   words: w => Store.isSealed() && w.sealedText || w.text,
   /* empty, draft, none, progress or done: a key of T.status */
   status: id => { const w = Store.wish(id); return w ? w.status : Store.draft(id) ? 'draft' : 'empty'; },
+  /* every open text on the page; saveAll writes them down and tells whether all of them really arrived */
+  open: new Set(),
+  saveAll: () => [...UI.open].map(flush => flush()).every(Boolean) && Store.settled(),
   /* Text that is saved by itself: a moment after the last key, and at the latest when the page is left. */
   keeper(save, pause = 400) {
     let timer = 0, dirty = false;
-    const flush = () => { clearTimeout(timer); if (!dirty) return true; dirty = false; return save(); };
+    const flush = () => { clearTimeout(timer); if (dirty) dirty = !save(); return !dirty; };   // what could not be saved stays marked
     const hide = () => { if (document.hidden) flush(); };
-    document.addEventListener('visibilitychange', hide); addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', hide); addEventListener('pagehide', flush); UI.open.add(flush);
     return {
       flush, touch() { dirty = true; clearTimeout(timer); timer = setTimeout(flush, pause); }, drop() { dirty = false; clearTimeout(timer); },
-      stop() { document.removeEventListener('visibilitychange', hide); removeEventListener('pagehide', flush); if (!flush()) toast(T.saveFailed); }
+      stop() { UI.open.delete(flush); document.removeEventListener('visibilitychange', hide); removeEventListener('pagehide', flush); if (!flush()) toast(T.saveFailed); }
     };
   },
   states: () => Store.IDS.map(id => { const w = Store.wish(id); return !w ? (Store.draft(id) ? 'draft' : 'empty') : w.status === 'done' ? 'done' : 'saved'; }),
@@ -49,7 +52,7 @@ window.UI = {
 /* 01. Whoever has already begun goes on from here; the way under the table stays open for a second look. */
 Screens.intro = () => {
   const begun = Journey.begun(), count = Store.count(), whole = begun && count === 12;
-  const table = 'შეძვერი მაგიდის ქვეშ';
+  const table = 'შეძვერი მაგიდის ქვეშ', arrived = PWA.installed() && !Store.kept();   // the app on the home screen, opened for the first time
   return {
     cls: 'night full photo lamplit',
     html: `${UI.topbar(count || Store.isSealed() ? 'dashboard' : '', true, T.home.title)}
@@ -59,12 +62,13 @@ Screens.intro = () => {
         ${begun ? `<p class="lead">${whole ? T.milestones[12] : count ? T.wish.kept(count) : T.resume.draft}</p>
         <div class="actions">${UI.sign(whole ? T.resume.all : T.resume.action, `href="#${whole ? 'grapes' : 'wishEditor/' + Journey.resume()}" data-resume`)}${UI.link(table, 'href="#underTable" data-table')}</div>`
         : `<p class="lead">12 მარცვალი. 12 სურვილი.<br>წელი, რომელსაც თავად შექმნი.</p>
-        ${UI.sign(table, 'href="#underTable" data-table')}`}
+        <div class="actions">${UI.sign(table, 'href="#underTable" data-table')}${arrived ? '' : UI.link(T.pwa.add, `href="#install" data-install ${PWA.offer() ? '' : 'hidden'}`)}</div>
+        ${arrived ? `<div class="again"><p class="caption">${T.backup.ask}</p>${Backup.link(T.backup.load)}</div>` : ''}`}
       </div>`,
     mount(root) {
       const night = Scenes.mountNight(root), screen = UI.$('.screen', root);
       Scenes.ignite(night, !App.lit); App.lit = true;
-      UI.glint(root, night);
+      UI.glint(root, night); Backup.wire(root);
       UI.$('[data-resume]', root)?.addEventListener('click', () => Journey.freshen());
       UI.$('[data-table]', root).addEventListener('click', e => {
         if (e.ctrlKey || e.metaKey || Motion.calm) return;
@@ -91,9 +95,10 @@ Screens.underTable = () => ({
     Scenes.emerge(table, screen, App.arrived === 'above');
     UI.glint(root, table);
     UI.$('.sign', root).addEventListener('click', e => {
-      if (e.ctrlKey || e.metaKey || Motion.calm) return;
+      if (e.ctrlKey || e.metaKey) return;
       e.preventDefault();
-      Scenes.approach(table, screen, () => go('grapes'));
+      if (Motion.calm) { go(PWA.first() ? 'install/start' : 'grapes'); return; }
+      Scenes.approach(table, screen, () => go(PWA.first() ? 'install/start' : 'grapes'));
     });
   }
 });

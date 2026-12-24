@@ -84,7 +84,8 @@ window.Store = (() => {
     let raw = null;
     try { raw = localStorage.getItem(KEY); } catch { return false; }
     if (locked || raw === null || raw === known) return false;
-    try { data = normalize(JSON.parse(raw)); known = raw; return true; } catch { return false; }
+    try { data = normalize(JSON.parse(raw)); known = raw; return true; }
+    catch (err) { if (err.message === 'newer') { locked = true; problem = 'newer'; } return false; }   // a newer version of the app has been here: this page may not write over it
   }
 
   const year = () => String(CONFIG.year);
@@ -94,6 +95,7 @@ window.Store = (() => {
   function commit(change) {
     if (locked) return false;
     sync();
+    if (locked) return false;
     const before = JSON.stringify(data);
     change(edition(), data.settings);
     const next = JSON.stringify(data);
@@ -220,6 +222,11 @@ window.Store = (() => {
     });
   }
 
+  /* the drafts the browser refused before get one more chance; false while a text lives only in this page */
+  const settled = () => { for (const [id, d] of Object.entries(loose)) setDraft(id, d.text, d.step); return !Object.keys(loose).length; };
+  /* is there anything a person would miss */
+  const kept = () => Object.values(data.editions).some(ed => ed.sealedAt || ['wishes', 'drafts', 'entries', 'journal'].some(k => Object.keys(obj(ed[k])).length));
+
   const summary = state => { const ed = obj(state.editions[year()]); return { wishes: Object.keys(obj(ed.wishes)).length, entries: Object.keys(obj(ed.entries)).length + Object.keys(obj(ed.journal)).length, sealed: !!ed.sealedAt }; };
   /* Looks into a backup without touching anything. Throws 'format' or 'newer'. */
   function inspect(text) {
@@ -229,9 +236,20 @@ window.Store = (() => {
     if (!Object.keys(next.editions).length) throw new Error('format');
     return summary(next);
   }
+  /* What belongs to this phone and not to the person: was the app offered, was something said once. It has a small place of its own,
+     so that looking around never touches the wishes and nothing of it travels with a backup. */
+  let device = {};
+  try { device = obj(JSON.parse(localStorage.getItem(`${KEY}.device`))); } catch { /* nothing remembered */ }
+  const once = (name, now) => {
+    if (now === undefined) return !!device[name];
+    device[name] = now;
+    try { localStorage.setItem(`${KEY}.device`, JSON.stringify(device)); } catch { /* then only until this page is closed */ }
+    return true;
+  };
   /* Everything is replaced by the backup, after what was here is copied aside. Throws and changes nothing when the browser refuses. */
   function importJSON(text) {
-    const next = normalize(JSON.parse(text)), current = localStorage.getItem(KEY), wanted = JSON.stringify(next);
+    const next = normalize(JSON.parse(text)), current = localStorage.getItem(KEY);
+    const wanted = JSON.stringify(next);
     if (current) localStorage.setItem(`${KEY}.backup-${Date.now()}`, current);
     localStorage.setItem(KEY, wanted);
     if (localStorage.getItem(KEY) !== wanted) throw new Error('verify');
@@ -251,7 +269,7 @@ window.Store = (() => {
   load();
 
   return {
-    IDS, steps, isFirst, changeSteps, fulfil, unfulfil, focus, setFocus, entries, entry, saveEntry, removeEntry, setNote, inspect, summary: () => summary(data),
+    IDS, steps, isFirst, changeSteps, fulfil, unfulfil, focus, setFocus, entries, entry, saveEntry, removeEntry, setNote, inspect, settled, kept, once, summary: () => summary(data),
     edition, commit, wish, wishes, count, fulfilled, isSealed, tidy, draft, setDraft, saveWish, seal, sync, restart, importJSON,
     exportJSON: () => JSON.stringify(data, null, 2),
     settings: () => data.settings,

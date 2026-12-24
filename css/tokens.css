@@ -1,6 +1,9 @@
 /* Design tokens: 12 მარცვალი. Every colour, size and duration of the app is named here. */
 /* Letters only: numerals and ₾ always come from the text serif. */
 @font-face { font-family: "GL Kupiura"; src: url("../fonts/gl-kupiura.ttf") format("truetype"); font-display: swap; unicode-range: U+20-2F, U+3A-3F, U+10D0-10FF; }
+/* The text serif lives here too, so that it is there without internet. One file holds both weights, 300 and 400. */
+@font-face { font-family: "Noto Serif Georgian"; src: url("../fonts/noto-serif-georgian.woff2") format("woff2"); font-weight: 300 400; font-display: swap; unicode-range: U+0589, U+10A0-10FF, U+1C90-1CBA, U+1CBD-1CBF, U+205A, U+2D00-2D2F, U+2E31; }
+@font-face { font-family: "Noto Serif Georgian"; src: url("../fonts/noto-serif-latin.woff2") format("woff2"); font-weight: 300 400; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 
 :root {
   /* ---- palette ---- */

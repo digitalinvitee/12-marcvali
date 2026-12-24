@@ -2,10 +2,9 @@
 (() => {
   const { $, $$, esc, topbar, sign, link, heading, nav, facts, words } = UI, P = T.profile;
   const local = /^(localhost|127\.0\.0\.1|.+\.localhost)$/.test(location.hostname);   // the tools for trying the app out are not for visitors
-  const backup = () => Exporter.download(new Blob([Store.exportJSON()], { type: 'application/json' }), `12-marcvali-${CONFIG.year}-${Days.today()}.json`);
 
-  Screens.profile = () => {
-    const s = Store.settings();
+  Screens.profile = part => {
+    const s = Store.settings(), copied = () => { const at = Days.of(Store.settings().copiedAt || ''); return at ? T.backup.last(Days.show(at)) : Store.kept() ? T.backup.never : ''; };
     const choice = (name, label, on, why = '') => `<label class="choice"><span>${label}${why && `<small class="caption">${why}</small>`}</span><input type="checkbox" role="switch" data-set="${name}" ${on ? 'checked' : ''}></label>`;
     return {
       cls: 'paper',
@@ -16,10 +15,13 @@
           <p class="caption" data-kept role="status">${P.nameWhy}</p></section>
         <section><h2 class="section">${P.comfort}</h2>
           ${choice('sound', P.sound, s.sound)}${choice('calm', P.calm, s.calm, Motion.device ? P.calmSystem : '')}${choice('hidePreviews', P.hide, s.hidePreviews, P.hideWhy)}</section>
-        <section><h2 class="section">${P.data}</h2><p class="caption">${P.where}</p>
+        <section data-data><h2 class="section">${P.data}</h2><p class="caption">${P.where}</p>
           <div class="actions">${link(P.save, 'type="button" data-export', { tag: 'button', icon: 'download' })}
-          <label class="link">${Icons.ui('restore')}<span>${P.load}</span><input class="hidden-file" type="file" accept="application/json,.json" data-import></label></div>
-          <p class="caption">${P.open}</p></section>
+          ${Backup.link(T.backup.load)}</div>
+          <p class="caption" data-copied>${copied()}</p><p class="caption">${P.open}</p><p class="caption">${T.pwa.lose}</p></section>
+        <section><h2 class="section">${T.pwa.section}</h2>
+          ${PWA.installed() ? `<p class="caption">${T.pwa.added}</p>` : ''}<p class="caption" data-offline></p>
+          ${PWA.installed() ? '' : link(T.pwa.add, 'href="#install"', { icon: 'plus' })}${link(T.pwa.check, 'type="button" data-check', { tag: 'button', icon: 'restore' })}</section>
         <section><h2 class="section">${P.more}</h2><nav class="doors" aria-label="${P.more}">${[
           ['yearReview', 'hourglass', P.year], ['visionBoard', 'board', P.board], ['share', 'share', P.share], ['wallpaper', 'download', P.wall], ['intro', 'moon', P.intro], ['manifesto', 'wishes', P.about]
         ].map(([route, icon, label]) => `<a href="#${route}">${Icons.ui(icon)}<span>${label}</span></a>`).join('')}</nav></section>
@@ -43,21 +45,12 @@
           Motion.settle();
         }));
 
-        $('[data-export]', root).addEventListener('click', () => { keeper.flush(); backup(); });
-        $('[data-import]', root).addEventListener('change', async e => {
-          const file = e.target.files[0];
-          if (!file) return;
-          const wrong = err => toast(err.message === 'newer' ? P.newer : err.message === 'format' ? P.bad : P.refused);
-          let text, found;
-          try { text = await file.text(); found = Store.inspect(text); } catch (err) { wrong(err.message === 'newer' ? err : new Error('format')); return; } finally { e.target.value = ''; }
-          UI.dialog(P.loadTitle, P.replace(found, Store.summary()), P.loadGo, () => {
-            keeper.drop();
-            try { Store.importJSON(text); } catch (err) { wrong(err); return; }
-            Journey.forget(); Motion.settle(); toast(P.loaded); App.render();
-          });
-        });
+        $('[data-export]', root).addEventListener('click', async () => { if (await Backup.save()) $('[data-copied]', root).textContent = copied(); });
+        Backup.wire(root, () => keeper.drop());
+        $('[data-check]', root).addEventListener('click', () => PWA.check(true));
+        if (part === 'data') requestAnimationFrame(() => $('[data-data]', root).scrollIntoView());
         $('[data-restart]', root)?.addEventListener('click', () => UI.dialog(P.restart, P.restartWhy, P.restart, () => {
-          backup();
+          Backup.save();
           if (Store.restart()) { Journey.forget(); go('intro'); } else toast(T.saveFailed);
         }));
         $('[data-sample]', root)?.addEventListener('click', () => { if (Store.IDS.every((id, i) => Store.wish(id) || Store.saveWish(id, T.sample[i], ''))) go('grapes'); else toast(T.saveFailed); });

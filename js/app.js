@@ -12,7 +12,7 @@ window.toast = (message, undo) => {
     el.append(button);
   }
   clearTimeout(window.toast.timer);
-  window.toast.timer = setTimeout(away, undo ? 8000 : 2800);
+  window.toast.timer = setTimeout(away, undo ? 8000 : Math.max(2800, message.length * 65));
 };
 
 UI.dialog = (title, body, confirmLabel, onConfirm) => {
@@ -26,6 +26,10 @@ UI.dialog = (title, body, confirmLabel, onConfirm) => {
 
 window.App = {
   route: location.hash.slice(1),
+
+  /* somebody is in the middle of something: no reload and no notice now */
+  writing: () => Motion.busy || !!document.querySelector('.writing, .entry, dialog[open], .lentil-stage, .mend') || !!document.activeElement?.matches('input:not([type=checkbox], [type=radio]), textarea, select')
+    || UI.$$('[data-add] .input').some(input => input.value.trim()),
 
   /* The address changes, the page and the history do not. */
   rename(route) { history.replaceState(history.state, '', '#' + route); this.route = route; },
@@ -59,6 +63,7 @@ window.App = {
     document.querySelector('meta[name="theme-color"]').content = view.cls.startsWith('paper') && !view.cls.includes('dawn') ? '#F5EBDD' : '#130C16';
     if (keepScroll) scrollTo(0, y);
     else { scrollTo(0, 0); if (!root.contains(document.activeElement)) root.focus({ preventScroll: true }); }
+    PWA.page();
   }
 };
 
