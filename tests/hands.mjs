@@ -68,4 +68,4 @@ export const ready = (page, name) => page.waitForSelector(`[data-name="${name}"]
 export const cut = page => page.route('**/api/**', r => r.abort());
 export const join = page => page.unroute('**/api/**');
 let n = 0;
-export const someone = name => `${name}${Date.now()}${++n}@example.com`;
+export const someone = name => `${name}${process.pid}x${Date.now()}x${++n}@example.com`;

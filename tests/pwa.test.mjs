@@ -29,7 +29,11 @@ before(async () => { await up(); copy('new'); await new Promise(r => server.list
 after(async () => { await browser.close(); server.close(); server.closeAllConnections(); down(); rmSync(dir, { recursive: true, force: true }); });
 
 const visitor = () => phone(browser, { serviceWorkers: 'allow' });
-const ready = page => page.waitForFunction(async () => (await PWA.state())?.ready === true, null, { timeout: 30000, polling: 300 });
+/* page.waitForFunction does not wait for a promise, so questions to the service worker are asked again from here */
+async function until(page, ask, what) { for (let i = 0; i < 100; i++) { if (await page.evaluate(ask)) return; await new Promise(r => setTimeout(r, 250)); } throw new Error('did not happen: ' + what); }
+const ready = page => until(page, async () => (await PWA.state())?.ready === true, 'all files are kept');
+/* looks for a new version until one waits. Right after the very first installation the browser may not know its own registration yet and refuses; the app then asks again later too */
+const waiting = page => until(page, async () => { const reg = await navigator.serviceWorker.getRegistration(); if (reg?.waiting) return true; if (!reg?.installing) await reg?.update().catch(() => {}); return false; }, 'a new version waits');
 async function enter(page) {
   const mail = someone('app');
   await page.goto(HERE + '#signIn/code'); await page.fill('[name=email]', mail); await press(page, '[data-mail] .sign'); await page.waitForSelector('[data-code]:not([hidden])'); await page.fill('[name=code]', (await letter(mail)).code);
@@ -66,9 +70,11 @@ test('from the version people have today to the new one: old notes stay and are 
   try {
     const page = await visitor(); await page.goto(HERE); await ready(page);
     await page.evaluate(() => Store.saveWish('m01', 'ძველი ვერსიის სურვილი', ''));
-    site.root = now; await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration()).update(); }); await page.waitForFunction(async () => (await navigator.serviceWorker.getRegistration()).waiting, null, { timeout: 30000 });
-    await page.goto('about:blank'); await page.goto(HERE); assert.equal(await page.evaluate(() => typeof Cloud), 'undefined');   // the old one stays whole until it is let go
-    await Promise.all([page.waitForFunction(() => typeof window.Cloud === 'object', null, { timeout: 20000 }), page.evaluate(async () => { (await navigator.serviceWorker.getRegistration()).waiting.postMessage({ type: 'activate' }); setTimeout(() => location.reload(), 800); })]);
+    site.root = now; await waiting(page);
+    assert.equal(await page.evaluate(() => typeof Cloud), 'undefined');   // the open page stays whole until it is let go
+    // it takes over when somebody agrees, or by itself when the last window was closed; both end with the new page
+    await page.evaluate(async () => { (await navigator.serviceWorker.getRegistration()).waiting?.postMessage({ type: 'activate' }); }); await until(page, async () => !(await navigator.serviceWorker.getRegistration()).waiting, 'it took over');
+    await page.goto('about:blank'); await page.goto(HERE); await page.waitForFunction(() => typeof window.Cloud === 'object' && !!window.Access, null, { timeout: 20000 });
     assert.equal(await page.evaluate(() => Access.state()), 'guest'); assert.equal(await page.evaluate(() => Store.legacy()?.found.wishes), 1);
     assert.equal(await page.evaluate(async () => (await caches.keys()).filter(n => n.includes('shell')).length), 1);
   } finally { site.root = now; }
@@ -78,7 +84,7 @@ test('a new publication: nobody is interrupted while writing, afterwards one but
   const next = copy('next'), now = site.root; appendFileSync(join(next, 'js/strings.js'), '\nwindow.NEXT = 1;\n'); publish(next); site.root = next;
   try {
     await page.evaluate(() => { Store.IDS.forEach(id => Store.saveWish(id, 'x', '')); Store.seal(); }); await page.goto(HERE + '#entry/new'); await page.waitForSelector('textarea'); await page.fill('textarea', 'ვწერ');
-    await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration()).update(); }); await page.waitForFunction(async () => (await navigator.serviceWorker.getRegistration()).waiting, null, { timeout: 30000 });
+    await waiting(page);
     assert.equal(await page.locator('#notice').isVisible(), false);
     await page.goto(HERE + '#journal'); await page.waitForSelector('#notice [data-yes]'); await press(page, '#notice [data-yes]'); await page.waitForFunction(() => window.NEXT === 1, null, { timeout: 20000 });
     await page.waitForFunction(() => window.Access?.state() === 'active'); assert.ok((await page.evaluate(() => JSON.stringify(Store.edition()))).includes('ვწერ'));
