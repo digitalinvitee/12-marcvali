@@ -9,7 +9,7 @@ before(async () => {
   await up(); browser = await launch();
   const [page, desk] = await Promise.all([phone(browser), phone(browser)]);
   await Promise.all([(async () => {
-    await customer(page, someone('sizes'));
+    await customer(page, someone('a.very.long.name.with.many.parts.'));
     await page.evaluate(() => { Store.IDS.forEach((id, i) => Store.saveWish(id, COPY.ka.sample[i], i % 2 ? '' : 'ერთი პატარა ნაბიჯი')); Store.seal(); Store.setFocus('m02', Days.month()); Store.fulfil('m05', Days.today(), 'კარგი დღე იყო.'); Store.saveEntry('', { text: 'თოვს. '.repeat(20), date: Days.today(), prompt: 'joy', wishId: 'm02' }); return Sync.push(); });
     await settled(page); year = await page.context().storageState();
   })(), owner(desk, someone('desk')).then(async () => { boss = await desk.context().storageState(); })]);

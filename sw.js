@@ -11,12 +11,12 @@
    or when every window of the app is closed. The lists between the two marks are written by: node tools/pwa.js */
 'use strict';
 /* files: begin */
-const VERSION = '258d86e5';
+const VERSION = 'a908ba5e';
 const CORE = {
   'index.html': '6cb34ab67fde',
   'offline.html': '98bdf7e319d3',
   'manifest.webmanifest': '04dfbaa357fc',
-  'css/app.css': 'cad8de9cbc09',
+  'css/app.css': 'ee3cc0f946f6',
   'css/tokens.css': '912ea35708c7',
   'js/access.js': '9526885daefd',
   'js/app.js': '9a228c461776',

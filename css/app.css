@@ -659,3 +659,5 @@ html.app body:has(.screen.paper)::before { content: ""; position: fixed; z-index
 @media (max-width: 340px) { .gate .links.across { padding-left: 0; } .phones { gap: 8px; } }
 @media (max-height: 740px) { .gate .links.across .link { min-height: 44px; } }
 :root:lang(ka) .boot [lang="en"], :root:lang(en) .boot [lang="ka"] { display: none; }
+/* a long email address breaks instead of leaving the page */
+.lead, .caption, label.field > span { overflow-wrap: break-word; }
