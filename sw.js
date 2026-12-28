@@ -1,45 +1,55 @@
 /* Service worker: the app without internet, and updates that never interrupt anybody.
 
-   What it keeps (Cache Storage, only files of this app, never anything a person wrote; wishes live in localStorage, which a worker cannot even see):
+   What it keeps (Cache Storage, only files of this app, never anything a person wrote):
      12-marcvali-shell-<version>  CORE: page, styles, scripts, fonts and the pictures without which nobody can write a wish. One complete set for each version.
      12-marcvali-assets-v1        MORE: the large pictures, fetched quietly afterwards. LATER: the music, kept once somebody has listened to it.
+     12-marcvali-config           js/config.js as it was last seen. The owner may change it at any time without a new version, so the network is asked first.
+   Answers of the database never come here: they belong to another address, and this worker does not touch other addresses.
    Every file is known by its fingerprint. A file that does not match is not kept, so a page can never be put together from two versions.
 
    How a version changes: a new sw.js installs beside the old one and waits. It takes over when the person says so (js/pwa.js sends 'activate')
    or when every window of the app is closed. The lists between the two marks are written by: node tools/pwa.js */
 'use strict';
 /* files: begin */
-const VERSION = '5315ec0a';
+const VERSION = 'a908ba5e';
 const CORE = {
-  'index.html': '6e11891541b2',
-  'offline.html': 'ed1cda5d9700',
-  'manifest.webmanifest': '3425c56ff6fb',
-  'css/app.css': 'eb7f652138f9',
+  'index.html': '6cb34ab67fde',
+  'offline.html': '98bdf7e319d3',
+  'manifest.webmanifest': '04dfbaa357fc',
+  'css/app.css': 'ee3cc0f946f6',
   'css/tokens.css': '912ea35708c7',
-  'js/app.js': '4190b6406d48',
+  'js/access.js': '9526885daefd',
+  'js/app.js': '9a228c461776',
   'js/art.js': '3af4336ea6ef',
-  'js/backup.js': '6336486bdd6e',
+  'js/backup.js': '941110c2fbff',
+  'js/cloud.js': 'a0d66fea7909',
   'js/core3d.js': '0da52b15dcbf',
   'js/days.js': 'd2c83129fe25',
-  'js/editor.js': 'ffafbeb9ace9',
-  'js/export.js': '45c2f7b6cff4',
+  'js/editor.js': 'b25c5d059516',
+  'js/export.js': '68fedb606c1c',
+  'js/first.js': 'b71b52293842',
   'js/grapes3d.js': '8beccba5596f',
-  'js/icons.js': '82b86a2ca7e5',
+  'js/icons.js': 'c80f6aa26b68',
   'js/journey.js': '843d0efa7200',
-  'js/lentils.js': 'e439014c1659',
-  'js/pwa.js': '13f34071154b',
-  'js/scenes.js': 'b96a3cc6c89c',
-  'js/screens-home.js': 'b8685f7ebace',
-  'js/screens-install.js': '59a75c748ce1',
-  'js/screens-journal.js': '4ac05955fa8a',
-  'js/screens-profile.js': '5410072b5472',
-  'js/screens-ritual.js': '7239d410ea18',
-  'js/screens-wishes.js': '4f2a4114c408',
+  'js/lentils.js': '709d58f79560',
+  'js/pwa.js': 'f6574a3d38cc',
+  'js/scenes.js': '2462d741000e',
+  'js/screens-account.js': '4293c174271d',
+  'js/screens-gate.js': '5d68f9b2664c',
+  'js/screens-home.js': '2f238b86bdbd',
+  'js/screens-install.js': '06c0d84b6abf',
+  'js/screens-journal.js': '9247a2b3b4cd',
+  'js/screens-profile.js': '6c76db1cfc4e',
+  'js/screens-ritual.js': '42327930130b',
+  'js/screens-wishes.js': 'ba43621a3948',
   'js/sound.js': 'd3efce45280f',
   'js/stage.js': '6178b8d491db',
-  'js/store.js': 'fa7bc0762639',
-  'js/strings.js': '9dcff6e22114',
+  'js/store.js': '6251d0faa501',
+  'js/strings-en.js': 'a3a7a1f7a239',
+  'js/strings.js': '3ba373c5d7a3',
+  'js/sync.js': '877973bba486',
   'js/vendor/gsap.min.js': '3d1bea374ab1',
+  'js/vendor/supabase.js': '4ec3b7e87b1e',
   'art/grain.webp': 'f8d01df837a8',
   'art/grapes-gold.webp': '211d17872348',
   'art/grapes.webp': 'dfa508c4c288',
@@ -73,7 +83,7 @@ const LATER = {
 };
 /* files: end */
 
-const MINE = '12-marcvali-', SHELL = `${MINE}shell-${VERSION}`, ASSETS = `${MINE}assets-v1`, PRINT = 'x-fingerprint';
+const MINE = '12-marcvali-', SHELL = `${MINE}shell-${VERSION}`, ASSETS = `${MINE}assets-v1`, CONFIG = 'js/config.js', CONFIGS = `${MINE}config`, PRINT = 'x-fingerprint';
 const SCOPE = new URL(self.registration.scope), ASSET = { ...MORE, ...LATER };
 const address = file => new URL(file, SCOPE).href;
 const assetKey = file => `${address(file)}?v=${ASSET[file]}`;
@@ -107,7 +117,22 @@ async function fromBefore(file, print) {
 }
 async function keepShell() {
   const shell = await caches.open(SHELL);
-  await Promise.all(Object.entries(CORE).map(async ([file, print]) => shell.put(address(file), await fromBefore(file, print) || await exact(file, print))));
+  await Promise.all([config(), ...Object.entries(CORE).map(async ([file, print]) => shell.put(address(file), await fromBefore(file, print) || await exact(file, print)))]);
+}
+/* the settings of the owner: the newest ones, or the last known ones when the network does not answer soon */
+async function config() {
+  const known = await caches.match(address(CONFIG), { cacheName: CONFIGS });
+  const fresh = (async () => {
+    const response = await fetch(address(CONFIG), { cache: 'no-cache' });
+    if (response.status !== 200) throw new Error('config: ' + response.status);
+    // no-cache: the page has to ask here each time and not take the copy it keeps for itself
+    const own = new Response(await response.arrayBuffer(), { headers: { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' } });
+    await (await caches.open(CONFIGS)).put(address(CONFIG), own.clone());
+    return own;
+  })();
+  if (!known) return fresh;
+  fresh.catch(() => {});
+  return Promise.race([fresh.catch(() => known.clone()), new Promise(done => setTimeout(done, 2500, known.clone()))]);
 }
 /* each large picture for itself: one that is missing stops nothing */
 async function keepMore() {
@@ -133,7 +158,7 @@ self.addEventListener('install', event => event.waitUntil(keepShell()));
 self.addEventListener('activate', event => event.waitUntil((async () => {
   // another version may be on its way at this very moment; then its files are left alone and the next one tidies up
   if (!self.registration.installing && !self.registration.waiting) {
-    for (const name of await caches.keys()) if (name.startsWith(MINE) && name !== SHELL && name !== ASSETS) await caches.delete(name);
+    for (const name of await caches.keys()) if (name.startsWith(MINE) && name !== SHELL && name !== ASSETS && name !== CONFIGS) await caches.delete(name);
     const assets = await caches.open(ASSETS), current = new Set(Object.keys(ASSET).map(assetKey));
     for (const request of await assets.keys()) if (!current.has(request.url)) await assets.delete(request);
   }
@@ -151,7 +176,7 @@ self.addEventListener('message', event => {
   })());
 });
 
-const LAST = '<!doctype html><html lang="ka"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>12 მარცვალი</title><body style="margin:0;min-height:100vh;display:grid;place-content:center;text-align:center;background:#130C16;color:#F5EBDD;font:18px/1.7 serif"><p>ინტერნეტთან კავშირი არ არის.</p><p><a href="" style="color:#E8C88F">სცადე ხელახლა</a></p>';
+const LAST = '<!doctype html><html lang="ka"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>12 მარცვალი</title><body style="margin:0;min-height:100vh;display:grid;place-content:center;text-align:center;background:#130C16;color:#F5EBDD;font:18px/1.7 serif"><p>ინტერნეტთან კავშირი არ არის.<br>No internet connection.</p><p><a href="" style="color:#E8C88F">სცადე ხელახლა · Try again</a></p>';
 async function page(request, isApp) {
   const kept = isApp && await caches.match(address('index.html'), { cacheName: SHELL });
   if (kept) return kept;   // the same version as its scripts; a newer one comes through a new sw.js
@@ -179,6 +204,7 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET' || url.origin !== SCOPE.origin || !url.pathname.startsWith(SCOPE.pathname) || request.headers.has('range')) return;
   const file = decodeURI(url.pathname.slice(SCOPE.pathname.length));
   if (request.mode === 'navigate') event.respondWith(page(request, file === '' || file === 'index.html'));
+  else if (file === CONFIG) event.respondWith(config());
   else if (Object.hasOwn(CORE, file)) event.respondWith(core(file, request));
   else if (Object.hasOwn(ASSET, file)) event.respondWith(asset(file, event));
 });

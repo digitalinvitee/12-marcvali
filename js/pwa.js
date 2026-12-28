@@ -29,8 +29,8 @@ window.PWA = (() => {
     ticket = null;
     try { await question.prompt(); return (await question.userChoice).outcome === 'accepted'; } catch { return null; }
   }
-  /* once, between the table and the grapes, and only for somebody who has not written anything yet */
-  const first = () => offer() && !Store.once('offered') && !Store.kept();
+  /* once, by itself, when all twelve wishes are sealed; later only where somebody looks for it */
+  const first = () => offer() && !Store.once('offered') && !Store.once('later');
   const seen = () => Store.once('offered', true), later = () => Store.once('later', true);
   const dress = () => document.documentElement.classList.toggle('app', installed());
   dress();
@@ -105,7 +105,8 @@ window.PWA = (() => {
     if (!wanted()) return;
     let had = !!worker.controller;
     worker.addEventListener('controllerchange', () => { if (had) changed(); else { had = true; setTimeout(prepare, 1500); } });
-    try { reg = await worker.register('sw.js', { scope: './', updateViaCache: 'none' }); } catch { return; }   // then the app simply stays an ordinary page
+    try { reg = await worker.register('sw.js', { scope: './', updateViaCache: 'none' }); } catch { return; }
+    if (!reg) return;   // then the app simply stays an ordinary page
     watch(reg.installing); reg.addEventListener('updatefound', () => watch(reg.installing));
     notice();
     if (worker.controller) { if (offline()) say(P.offline); setTimeout(prepare, 4000); }

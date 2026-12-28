@@ -78,7 +78,7 @@
           if (!Store.tidy(now.text)) { error.textContent = J.emptyText; text.focus(); return; }
           if (!Days.valid(now.date)) { error.textContent = J.badDate; field('date').focus(); return; }
           if (!Store.saveEntry(old ? param : '', now)) { error.textContent = J.failed; return; }
-          busy = true; keeper.drop(); Sound.play('save'); toast(J.saved); away();
+          busy = true; keeper.drop(); Sound.play('save'); toast(T.sync.saving); away(); UI.arrived(J.saved);
         });
         drop?.addEventListener('click', () => {
           keeper.flush();
@@ -133,7 +133,7 @@
           const value = values();
           if (!Object.values(value).some(s => s.trim())) { error.textContent = M.empty; return; }
           if (!Store.commit(x => { x.journal[id] = { ...x.journal[id], ...value, updatedAt: new Date().toISOString() }; delete x.drafts['j-' + id]; })) { error.textContent = T.saveFailed; return; }
-          keeper.drop(); Sound.play('save'); toast(J.saved); App.render(true);
+          keeper.drop(); Sound.play('save'); toast(T.sync.saving); App.render(true); UI.arrived(J.saved);
         });
         return () => keeper.stop();
       }

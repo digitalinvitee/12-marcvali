@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#130C16">
   <title>12 მარცვალი</title>
+  <script src="js/first.js"></script>
   <link rel="stylesheet" href="css/tokens.css">
   <style>
     body { margin: 0; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; justify-content: center; box-sizing: border-box; max-width: 460px; margin-inline: auto; padding: calc(var(--safe-t) + 32px) 28px calc(var(--safe-b) + 32px); color: #F5EBDD; font: 400 1.0625rem/1.7 var(--serif); }
@@ -13,12 +14,13 @@
     h1 { margin: 0; color: #EBCF9E; font: 400 1.75rem/1.42 var(--display); }
     p { margin: 12px 0 24px; color: #D8C5B4; }
     a { align-self: flex-start; min-height: 48px; display: flex; align-items: center; color: #F6DFB3; font: 400 1.1875rem/1.3 var(--display); text-underline-offset: 7px; text-decoration-color: rgba(232,210,161,.4); }
+    :root:lang(ka) [lang="en"], :root:lang(en) body [lang="ka"] { display: none; }
   </style>
 </head>
 <body>
   <img src="art/seal.webp" alt="">
-  <h1>ინტერნეტთან კავშირი არ არის.</h1>
-  <p>ეს გვერდი ახლა ვერ გაიხსნა. შენი სურვილები ამ მოწყობილობაზე რჩება.</p>
-  <a href="./">12 მარცვლის გახსნა</a>
+  <h1><span lang="ka">ინტერნეტთან კავშირი არ არის.</span><span lang="en">No internet connection.</span></h1>
+  <p><span lang="ka">ეს გვერდი ახლა ვერ გაიხსნა. შენი ჩანაწერები ადგილზეა.</span><span lang="en">This page could not be opened now. Your notes are safe.</span></p>
+  <a href="./"><span lang="ka">12 მარცვლის გახსნა</span><span lang="en">Open 12 Grapes</span></a>
 </body>
 </html>

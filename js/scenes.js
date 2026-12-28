@@ -27,7 +27,7 @@ window.Scenes = (() => {
 
   function nightScene() {
     const img = (name, cls = '') => `<img class="pic ${cls}" src="art/${name}.webp" alt="" draggable="false">`;
-    return `<div class="stage night-stage" role="img" aria-label="საახალწლო ღამე: ფანჯრიდან ჩანს დათოვლილი თბილისი და მთაწმინდის ფუნიკულიორი, რაფაზე სანთელი ანთია">
+    return `<div class="stage night-stage" role="img" aria-label="${T.night.scene}">
       <div class="layer" data-layer="view" data-d="2.2">${img('night-view')}<div class="funicular"><div class="carriage"><img src="art/funicular.webp" alt="" draggable="false"></div></div><canvas class="snow-canvas"></canvas></div>
       <div class="layer" data-layer="sill" data-d="1.05">${img('night-sill')}${img('night-glow', 'warmth')}<svg class="pic drawn" viewBox="-12 -32 24 36" aria-hidden="true">${drawnFlame(0, 0, 1)}</svg></div>
       <div class="candle-glow"></div><div class="sink"></div><div class="stage-dark"></div><div class="hood"></div></div>`;
@@ -110,7 +110,7 @@ window.Scenes = (() => {
 
   function tableScene() {
     const img = name => `<img class="pic" src="art/${name}.webp" alt="" draggable="false">`;
-    return `<div class="stage table-stage" role="img" aria-label="მაგიდის ქვეშ: ძველი ხალიჩა, ყურძნით სავსე ფაიფურის თეფში და ფარანი, რომელშიც სანთელი ანთია">
+    return `<div class="stage table-stage" role="img" aria-label="${T.table.scene}">
       <div class="layer" data-layer="floor" data-d="1.4">${img('table-floor')}<div class="dim"></div><canvas class="gleams"></canvas><svg class="pic drawn" viewBox="-12 -32 24 36" aria-hidden="true">${drawnFlame(0, 0, 1)}</svg></div>
       <div class="layer" data-layer="legs" data-d="1.12">${img('table-legs')}</div>
       <div class="candle-glow"></div><canvas class="motes"></canvas><div class="sink"></div>

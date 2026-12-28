@@ -1,4 +1,4 @@
-/* The copy of everything a person wrote: a file on the own device and back again. One place for my space, the first page and the way to the home screen. */
+/* The copy of everything a person wrote: a file on the own device and back again. The account keeps the year; the file is for whoever wants to hold it in their own hands. */
 window.Backup = (() => {
   const B = T.backup, name = () => `12-marcvali-${CONFIG.year}-${Days.today()}.json`;
 
@@ -15,28 +15,20 @@ window.Backup = (() => {
 
   const link = label => `<label class="link">${Icons.ui('restore')}<span>${label}</span><input class="hidden-file" type="file" accept="application/json,.json" data-import></label>`;
 
-  /* Looks into the chosen file first, tells what is in it, and changes something only after a yes. */
-  function wire(root, before) {
+  /* Looks into the chosen file first, tells what is in it, and adds something only after a yes. What the account already has is never touched. */
+  function wire(root) {
     UI.$('[data-import]', root)?.addEventListener('change', async e => {
       const file = e.target.files[0];
       if (!file) return;
-      const wrong = err => toast(err.message === 'newer' ? T.profile.newer : err.message === 'format' ? B.failed : T.profile.refused);
       let text, found;
-      try { if (file.size > 2e7) throw new Error('format'); text = await file.text(); found = Store.inspect(text); } catch (err) { wrong(err.message === 'newer' ? err : new Error('format')); return; } finally { e.target.value = ''; }
-      UI.dialog(T.profile.loadTitle, Store.kept() ? T.profile.replace(found, Store.summary()) : B.inside(found), T.profile.loadGo, () => {
-        before?.();
-        try { Store.importJSON(text); } catch (err) { wrong(err); return; }
-        Journey.forget(); Motion.settle(); toast(B.restored);
-        const now = Store.summary(), route = now.wishes || now.sealed ? 'dashboard' : now.entries ? 'journal' : 'intro';
-        if (App.route === route) App.render(); else App.replace(route);
+      try { if (file.size > 2e7) throw new Error('format'); text = await file.text(); found = Store.inspect(text); } catch (err) { toast(err.message === 'newer' ? T.profile.newer : T.profile.bad); return; } finally { e.target.value = ''; }
+      UI.dialog(T.profile.loadTitle, T.profile.fill(found), T.profile.loadGo, () => {
+        let told = null;
+        try { told = Store.adopt(Store.read(text)); } catch { toast(B.failed); return; }
+        if (!told) { toast(T.saveFailed); return; }
+        Journey.forget(); App.render(true); toast(T.sync.saving); UI.arrived(T.old.taken(told));
       });
     });
   }
-
-  /* a gentle word when a lot was written and the last copy is missing or old */
-  const due = () => {
-    const last = Store.settings().copiedAt, { wishes, entries } = Store.summary();
-    return wishes + entries >= 6 && (!last || Date.now() - new Date(last) > 60 * 864e5);
-  };
-  return { save, link, wire, due };
+  return { save, link, wire };
 })();

@@ -13,7 +13,7 @@ window.Lentils = (() => {
 
   function scene() {
     const img = name => `<img class="pic" src="art/${name}.webp" alt="" draggable="false">`;
-    return `<div class="stage lentil-stage" aria-label="გადაუსვი თითი ოსპს">
+    return `<div class="stage lentil-stage" aria-label="${T.lentils.scene}">
       <div class="layer" data-d="1.5">${img('lentil-room')}<canvas class="gleams" data-far></canvas></div>
       <div class="layer" data-d="1.15">${img('lentil-bowl')}<canvas class="gleams" data-near></canvas></div>
       <div class="candle-glow"></div><div class="sink"></div></div>`;

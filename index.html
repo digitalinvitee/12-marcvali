@@ -3,6 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- only the own scripts run here, and the page talks to nobody but the own database -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://*.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="theme-color" content="#130C16">
   <meta name="description" content="12 მარცვალი. ჩაიფიქრე ახალ წელს, მწიფდება მთელი წელი.">
   <title>12 მარცვალი · 2027</title>
@@ -12,32 +15,26 @@
   <link rel="apple-touch-icon" sizes="180x180" href="assets/pwa/apple-touch-icon.png">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="12 მარცვალი">
+  <meta name="apple-mobile-web-app-title" content="12 Grapes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="format-detection" content="telephone=no">
   <link rel="preload" as="font" type="font/ttf" href="fonts/gl-kupiura.ttf" crossorigin>
   <link rel="preload" as="font" type="font/woff2" href="fonts/noto-serif-georgian.woff2" crossorigin>
-  <script>
-    /* the two large pictures of the first page, only for those who will see it: whoever keeps a wish comes straight to the year */
-    try { var kept = /"wishes":\{"m/.test(localStorage.getItem('marcvali12') || ''); } catch (e) {}
-    /* if the app does not come up, say so; .boot is on the page only until the first page is drawn */
-    function stuck() { var b = document.querySelector('.boot'); if (b) b.className = 'boot stuck'; }
-    addEventListener('error', function (e) { if (e.target && e.target.tagName === 'SCRIPT') { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', stuck); else stuck(); } }, true);
-    setTimeout(stuck, 20000);
-    if (/^#?$|^#intro/.test(location.hash) && !(kept && !location.hash)) ['view', 'sill'].forEach(function (name) { var l = document.createElement('link'); l.rel = 'preload'; l.as = 'image'; l.href = 'art/night-' + name + '.webp'; document.head.append(l); });
-  </script>
+  <script src="js/first.js"></script>
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-  <main id="app" tabindex="-1"><div class="boot"><img src="art/seal.webp" width="104" height="104" alt=""><p>12 მარცვალი</p>
-    <div><p>გვერდი ბოლომდე ვერ ჩაიტვირთა. შენი ჩანაწერები ადგილზეა.</p><a href="" onclick="location.reload();return false">სცადე ხელახლა</a></div></div></main>
+  <main id="app" tabindex="-1"><div class="boot"><img src="art/seal.webp" width="104" height="104" alt=""><p lang="ka">12 მარცვალი</p><p lang="en">12 Grapes</p>
+    <div><p lang="ka">გვერდი ბოლომდე ვერ ჩაიტვირთა. შენი ჩანაწერები ადგილზეა.</p><p lang="en">The page did not load completely. Your notes are safe.</p><a href=""><span lang="ka">სცადე ხელახლა</span><span lang="en">Try again</span></a></div></div></main>
   <div id="toast" role="status" aria-live="polite"></div>
   <div id="notice" role="status" hidden></div>
   <dialog id="dialog"></dialog>
   <noscript>აპლიკაციის სამუშაოდ ჩართეთ JavaScript.</noscript>
 
+  <script src="js/config.js"></script>
   <script src="js/strings.js"></script>
+  <script src="js/strings-en.js"></script>
   <script src="js/store.js"></script>
   <script src="js/days.js"></script>
   <script src="js/journey.js"></script>
@@ -53,6 +50,9 @@
   <script src="js/lentils.js"></script>
   <script src="js/export.js"></script>
   <script src="js/screens-ritual.js"></script>
+  <script src="js/cloud.js"></script>
+  <script src="js/access.js"></script>
+  <script src="js/sync.js"></script>
   <script src="js/pwa.js"></script>
   <script src="js/backup.js"></script>
   <script src="js/screens-install.js"></script>
@@ -61,6 +61,8 @@
   <script src="js/screens-wishes.js"></script>
   <script src="js/screens-journal.js"></script>
   <script src="js/screens-profile.js"></script>
+  <script src="js/screens-gate.js"></script>
+  <script src="js/screens-account.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

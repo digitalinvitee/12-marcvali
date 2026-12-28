@@ -1,0 +1,6 @@
+# აქტივაციის კოდები და საიდუმლოები არასდროს ხვდება GitHub-ზე
+*.csv
+.env
+.env.*
+node_modules/
+test-results/
