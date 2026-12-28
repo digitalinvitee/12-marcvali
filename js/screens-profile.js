@@ -18,12 +18,12 @@
         <section data-data><h2 class="section">${P.data}</h2><p class="caption">${P.where}</p>
           <div class="actions">${link(P.save, 'type="button" data-export', { tag: 'button', icon: 'download' })}
           ${Backup.link(T.backup.load)}</div>
-          <p class="caption" data-copied>${copied()}</p><p class="caption">${P.open}</p><p class="caption">${T.pwa.lose}</p></section>
+          <p class="caption" data-copied>${copied()}</p><p class="caption">${P.open}</p></section>
         <section><h2 class="section">${T.pwa.section}</h2>
           ${PWA.installed() ? `<p class="caption">${T.pwa.added}</p>` : ''}<p class="caption" data-offline></p>
           ${PWA.installed() ? '' : link(T.pwa.add, 'href="#install"', { icon: 'plus' })}${link(T.pwa.check, 'type="button" data-check', { tag: 'button', icon: 'restore' })}</section>
         <section><h2 class="section">${P.more}</h2><nav class="doors" aria-label="${P.more}">${[
-          ['yearReview', 'hourglass', P.year], ['visionBoard', 'board', P.board], ['share', 'share', P.share], ['wallpaper', 'download', P.wall], ['intro', 'moon', P.intro], ['manifesto', 'wishes', P.about]
+          ['account', 'lock', P.account], ['yearReview', 'hourglass', P.year], ['visionBoard', 'board', P.board], ['share', 'share', P.share], ['wallpaper', 'download', P.wall], ['intro', 'moon', P.intro], ['manifesto', 'wishes', P.about]
         ].map(([route, icon, label]) => `<a href="#${route}">${Icons.ui(icon)}<span>${label}</span></a>`).join('')}</nav></section>
         ${local ? `<section><h2 class="section">${P.test}</h2><p class="caption">${P.testWhy}</p>
           ${link(P.sample, `type="button" data-sample ${Store.count() === 12 ? 'disabled' : ''}`, { tag: 'button', icon: 'wishes' })}${link(P.restart, 'type="button" data-restart', { tag: 'button', icon: 'restore' })}</section>` : ''}
@@ -32,7 +32,7 @@
         const name = $('[name=name]', root), kept = $('[data-kept]', root);
         const keeper = UI.keeper(() => {
           const ok = Store.commit((_, set) => { set.name = Store.tidy(name.value).slice(0, 40); });
-          kept.textContent = ok ? P.nameKept : T.saveFailed;
+          if (ok) UI.kept(kept, P.nameKept); else kept.textContent = T.saveFailed;
           return ok;
         });
         name.addEventListener('input', keeper.touch);
@@ -46,7 +46,7 @@
         }));
 
         $('[data-export]', root).addEventListener('click', async () => { if (await Backup.save()) $('[data-copied]', root).textContent = copied(); });
-        Backup.wire(root, () => keeper.drop());
+        Backup.wire(root);
         $('[data-check]', root).addEventListener('click', () => PWA.check(true));
         if (part === 'data') requestAnimationFrame(() => $('[data-data]', root).scrollIntoView());
         $('[data-restart]', root)?.addEventListener('click', () => UI.dialog(P.restart, P.restartWhy, P.restart, () => {
@@ -68,7 +68,7 @@
     const S = T.share, name = Store.settings().name;
     return {
       cls: 'paper',
-      html: `${topbar(Store.count() || Store.isSealed() ? 'dashboard' : 'intro')}<div class="body">
+      html: `${topbar('dashboard')}<div class="body">
         ${heading(S.title, S.lead)}
         <div><fieldset class="picks"><legend class="caption">${S.which}</legend>${Object.entries(S.cards).map(([k, lines], i) => `<label class="pick"><input type="radio" name="card" value="${k}" ${i ? '' : 'checked'}><span>${lines.join(' ')}</span></label>`).join('')}</fieldset>
           ${name ? `<label class="choice"><span>${S.withName}</span><input type="checkbox" role="switch" data-name></label>` : ''}</div>
@@ -160,40 +160,24 @@
   };
   const when = w => w.fulfilledOn || Days.of(w.fulfilledAt);
 
-  /* ---------- the offer: no payment happens here ---------- */
+  /* ---------- the offer: what is inside and what it costs ---------- */
   Screens.manifesto = () => {
-    const shown = Store.IDS.map((_, i) => [0, 2, 4, 5, 8, 9].includes(i) ? 'saved' : 'empty');   // half of the bunch already keeps a wish
-    const features = [
-      ['moon', 'ჯადოსნური საახალწლო ღამე', 'ფანჯარა, მაგიდის ქვეშ ჩაძრომა, ყურძენი და ოსპი.'],
-      ['wishes', 'თორმეტი პირადი სურვილი', 'თითო მარცვალი, თითო თვე დასაფიქრებლად.'],
-      ['board', 'ოცნებების დაფა', 'ყველა სურვილი ერთად, ყოველთვის ხელმისაწვდომი.'],
-      ['steps', 'პატარა ნაბიჯები', 'სურვილი იქცევა პატარა, გასაკეთებელ ნაბიჯებად.'],
-      ['book', 'დღიური', 'მშვიდი ფიქრი, ვალდებულების გარეშე.'],
-      ['growth', 'პროგრესი', 'ხედავ, რა შეიცვალა და რა აგიხდა.'],
-      ['hourglass', 'წლის ამბავი', 'დეკემბერში გაიხსენებ მთელ გზას.']
-    ];
-    const home = Store.count() > 0 || Store.isSealed();
+    const shown = Store.IDS.map((_, i) => [0, 2, 4, 5, 8, 9].includes(i) ? 'saved' : 'empty'), O = T.offer, open = Access.state() === 'active';   // half of the bunch already keeps a wish
     return {
       cls: 'night',
-      html: `${topbar(home ? 'profile' : 'intro')}<div class="body offer">
+      html: `${topbar(Store.whole() ? 'profile' : open ? 'grapes' : 'unlock')}<div class="body offer">
         <div class="mini-wrap">${Cluster.html(shown, { id: 'mf-' })}</div>
-        ${heading(T.product, 'შენი სურვილები, ყოველთვის შენთან.')}
-        <div class="features">${features.map(([icon, h, p]) => `<div class="feature">${Icons.ui(icon)}<div><h3>${h}</h3><p class="caption">${p}</p></div></div>`).join('')}</div>
-        <p class="caption">მანიფესტაცია აქ სიმბოლური პრაქტიკაა: დაფიქრების, ყურადღების და მოტივაციისთვის. ის არ იძლევა შედეგის გარანტიას. წინ შენი ნაბიჯები გაგიყვანს.</p>
+        ${heading(T.product, O.lead)}
+        <div class="features">${O.features.map(([icon, h, p]) => `<div class="feature">${Icons.ui(icon)}<div><h3>${h}</h3><p class="caption">${p}</p></div></div>`).join('')}</div>
+        <p class="caption">${O.honest}</p>
         <div class="terms">
           <p class="price">${CONFIG.price} ${CONFIG.currency}</p>
-          <h2 class="section">${CONFIG.year} წლის სრული წვდომა</h2>
-          <p class="lead">ერთჯერადი გადახდა.<br>ავტომატური განახლების გარეშე.</p>
-          <p class="demo-tag">საცდელი რეჟიმი</p></div>
-        ${sign(`შექმენი შენი ${CONFIG.year}`, 'type="button" data-buy', 'button')}
+          <h2 class="section">${O.full}</h2>
+          <p class="lead">${O.once.join('<br>')}</p></div>
+        ${open ? `<div><p class="caption">${O.yours}</p><div class="actions">${sign(T.home.title, `href="#${App.home()}"`)}${link(T.account.gift, 'href="#purchase/gift"', { icon: 'gift' })}</div></div>`
+          : `<div class="actions">${sign(T.gate.buy, 'href="#purchase"')}${link(T.gate.code, 'href="#activate"')}</div>`}
       </div>`,
-      mount(root) {
-        Cluster.mount(root, shown, { light: 1.06 });
-        $('[data-buy]', root).addEventListener('click', () => UI.dialog(
-          'საცდელი რეჟიმი',
-          `ეს პროტოტიპია: გადახდა არ ხდება და ბარათის მონაცემები არ მოითხოვება. ყველა ფუნქცია უფასოდ შეგიძლია სცადო. რეალურ ვერსიაში ფასი იქნება ${CONFIG.price} ${CONFIG.currency}, ერთჯერადად.`,
-          'საცდელად გაგრძელება', () => go(home ? 'dashboard' : 'underTable')));
-      }
+      mount(root) { Cluster.mount(root, shown, { light: 1.06 }); }
     };
   };
 })();

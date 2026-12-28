@@ -12,8 +12,8 @@
     const W = T.wish;
     return {
       cls: 'night writing',
-      html: `<header class="topbar"><a class="icon-btn" data-back href="#grapes" aria-label="უკან">${Icons.ui('back')}</a>
-          <p class="month" data-month></p>${UI.soundButton()}<button type="button" class="link pass" data-skip><span>${W.skip}</span></button></header>
+      html: `<header class="topbar"><a class="icon-btn" data-back href="#grapes" aria-label="${T.back}">${Icons.ui('back')}</a>
+          <p class="month" data-month></p><span class="corner">${UI.syncButton()}${UI.soundButton()}</span><button type="button" class="link pass" data-skip><span>${W.skip}</span></button></header>
         <form class="body" novalidate>
           <div class="leaf">
             <div class="row12"><div class="garland" role="img">${Store.IDS.map((_, i) => UI.berry(i, 'empty')).join('')}</div>
@@ -30,7 +30,7 @@
           <div class="actions">
             <p class="error" role="alert"></p>
             ${sign('', 'type="submit"', 'button')}
-            <div class="aside">${link(W.skip, 'type="button" data-skip', { tag: 'button' })}${link(W.bunch, 'href="#grapes" data-bunch')}${link(T.home.title, 'href="#dashboard" data-home')}</div>
+            <div class="aside">${link(W.skip, 'type="button" data-skip', { tag: 'button' })}${link(W.bunch, 'href="#grapes" data-bunch')}</div>
           </div>
           <p class="sr" aria-live="polite" data-news></p>
         </form>`,
@@ -47,21 +47,23 @@
     let id = first, i = 0;
     let dirty = false, timer = 0;     // text that is not in the draft yet
     let busy = false, still = false;  // a wish is on its way; typing waits until the next page is there
-    let failed = false, saying = 0;
+    let failed = false, sending = false, saying = 0;
     let solo = null, berry = null, spare = null;
+    let there = true, gone = false;   // there: the last wish is in the account; gone: the page was left
 
     /* ---------- what the page says ---------- */
     const saved = () => Store.wish(id);
     const state = () => { const w = saved(); return w ? (w.status === 'done' ? 'done' : 'saved') : Store.tidy(wish.value) ? 'draft' : 'empty'; };
-    const label = () => { go.textContent = failed ? W.retry : saved() ? W.saveEdit : Store.count() === 11 ? W.saveLast : W.save; };
+    const label = () => { go.textContent = sending ? T.sync.saving : failed ? W.retry : saved() ? W.saveEdit : Store.count() === 11 ? W.saveLast : W.save; };
     const complain = text => { error.textContent = text; };
 
     /* twelve small grapes; `later`: a grape that is still on its way to its place */
     function row(later = -1) {
       const states = UI.states(), count = Store.count() - (later >= 0 ? 1 : 0);
       dots.forEach((dot, k) => { dot.className = `dot ${k === later ? 'draft' : states[k]}${k === i ? ' now' : ''}`; });
-      $('.garland', root).setAttribute('aria-label', `${W.kept(count)}. ${T.months[i]}`);
-      if (!saying) kept.textContent = W.kept(count);
+      const said = there && !['waiting', 'error'].includes(Sync.state()) ? W.kept(count) : T.sync.keptHere(count);   // "saved" only when the account has it
+      $('.garland', root).setAttribute('aria-label', `${said}. ${T.months[i]}`);
+      if (!saying) kept.textContent = said;
     }
     /* a few warm words in the place of the number, and then the number again */
     function whisper(text) {
@@ -112,7 +114,7 @@
       $('[data-ask]', root).innerHTML = q.ask.map(esc).join('<br>');
       $('[data-anything]', root).hidden = !(q.loose || Store.count() === 0);
       screen.classList.toggle('kept-wish', !!w);
-      complain(''); label(); ways(); row(later); unfold(!!Store.tidy(step.value)); grow(wish); paint();
+      complain(''); label(); row(later); unfold(!!Store.tidy(step.value)); grow(wish); paint();
       leaf.scrollTop = 0;
       if (berry) { dress(berry, hidden ? 0 : 1); if (Motion.calm) solo.redraw(); }
       App.rename('wishEditor/' + id);
@@ -144,7 +146,7 @@
         show(next, { hidden: true, later: landed ? -1 : from });
         if (held) wish.focus({ preventScroll: true });
         still = false;
-        news.textContent = [gilded && T.bunch.state.saved, T.months[i], W.questions[i].ask.join(' '), gilded && W.kept(Store.count())].filter(Boolean).join('. ').replace('?.', '?');
+        news.textContent = [gilded && T.bunch.state.saved, T.months[i], W.questions[i].ask.join(' '), gilded && kept.textContent].filter(Boolean).join('. ').replace('?.', '?');
       };
       busy = still = true;
       if (window.gsap) { gsap.killTweensOf([berry, host, ...words].filter(Boolean)); gsap.set([host, ...words], { clearProps: 'opacity,transform' }); }
@@ -188,10 +190,8 @@
 
     /* the page this one was opened from, unless that was the way in */
     const origin = () => { const from = history.state?.from; return from && !/^(intro|underTable|wishEditor|lentilRitual)/.test(from) ? from : 'grapes'; };
-    /* the arrow leads back to where the page was opened; the quiet line below to the other place, the bunch or, once a wish is kept, my year */
-    const ways = () => { const home = Store.count() > 0 && origin() !== 'dashboard'; $('[data-home]', root).hidden = !home; $('[data-bunch]', root).hidden = home; };
 
-    form.addEventListener('submit', e => {
+    form.addEventListener('submit', async e => {
       e.preventDefault();
       if (busy || Motion.busy) return;
       if (!Store.tidy(wish.value)) { complain(W.empty); wish.focus({ preventScroll: true }); return; }
@@ -207,8 +207,16 @@
         return;
       }
       dirty = failed = false; complain('');
-      if (w) { if (PWA.offline()) toast(T.pwa.savedHere); Sound.play('save'); if (origin() === 'grapes') App.flash = i; part(origin()); return; }
-      const count = Store.count(), next = Journey.next(id), message = T.milestones[count] || (PWA.offline() ? T.pwa.savedHere : '');
+      // it is safe here; a moment for the account to answer, so that the words on the page are true
+      busy = still = true;
+      const patience = setTimeout(() => { sending = true; label(); }, 260);
+      there = await Sync.arrived(2500);
+      clearTimeout(patience);
+      if (gone) { if (!there) toast(T.sync.here); return; }
+      busy = still = sending = false; label();
+      if (w) { if (!there) toast(T.sync.here); Sound.play('save'); if (origin() === 'grapes') App.flash = i; part(origin()); return; }
+      const count = Store.count(), next = Journey.next(id), message = there ? T.milestones[count] || '' : T.sync.keptHere(count);
+      if (!there) toast(T.sync.here);
       if (count === 12) { Sound.play('complete'); row(); part('grapes', { gilded: true, message, carry: { last: i } }); return; }
       Sound.play('save');
       if (next) { move(next, true, message); return; }
@@ -225,7 +233,6 @@
     const quietly = then => e => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); then(); };
     $('[data-back]', root).addEventListener('click', quietly(() => App.leave(origin())));
     $('[data-bunch]', root).addEventListener('click', quietly(() => App.leave('grapes')));
-    $('[data-home]', root).addEventListener('click', quietly(() => App.leave('dashboard')));
     fold.addEventListener('click', () => { const open = fold.getAttribute('aria-expanded') !== 'true'; unfold(open, open); });
 
     form.addEventListener('beforeinput', e => { if (still) e.preventDefault(); });
@@ -271,6 +278,8 @@
     document.addEventListener('visibilitychange', hide);
     addEventListener('pagehide', flush); UI.open.add(flush);
 
+    const unwatch = Sync.watch(now => { if (now === 'clean') there = true; row(); });
+
     /* ---------- begin ---------- */
     show(first);
     if (view) { screen.style.setProperty('--vvh', view.height + 'px'); fit(); }
@@ -285,7 +294,7 @@
     if (matchMedia('(hover: hover) and (pointer: fine)').matches) wish.focus({ preventScroll: true });
 
     return () => {
-      UI.open.delete(flush);
+      gone = true; unwatch(); UI.open.delete(flush);
       if (!flush()) toast(T.saveFailed);
       clearTimeout(saying);
       if (view) ['resize', 'scroll'].forEach(type => view.removeEventListener(type, fit));

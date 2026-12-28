@@ -1,6 +1,11 @@
-/* App state and local-first persistence (versioned). */
+/* App state (versioned). What a person writes lives in the account (js/sync.js); here is the copy this device works with.
+   Every account has its own place in the storage of the browser, and nobody who is not signed in has one:
+     marcvali12.u.<account>        the copy of one account, taken away when it signs out
+     marcvali12                    what was written before there were accounts; never opened by itself, only offered (legacy)
+     marcvali12.device             what belongs to this device: language, music, what was said once */
 window.Store = (() => {
-  const KEY = 'marcvali12';
+  const APP = 'marcvali12';
+  let KEY = '';            // empty: nobody is signed in, nothing personal is written anywhere
   const VERSION = 2;       // 2 added free journal entries, the month of the focus, the day and the story of a fulfilled wish, the name
   const IDS = Array.from({ length: 12 }, (_, i) => 'm' + String(i + 1).padStart(2, '0'));
   const str = v => (typeof v === 'string' ? v : '');
@@ -9,11 +14,11 @@ window.Store = (() => {
   const emptyEdition = () => ({ wishes: {}, drafts: {}, journal: {}, entries: {}, sealedAt: null, focusId: null, focusMonth: '' });
   const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
   const day = v => (DAY.test(str(v)) ? v : '');
-  const emptyState = () => ({ app: KEY, version: VERSION, editions: {}, settings: { sound: false } });
+  const emptyState = () => ({ app: APP, version: VERSION, editions: {}, settings: { sound: false } });
 
   /* Makes any stored or imported object safe to render without dropping known fields. */
   function normalize(raw) {
-    if (!raw || raw.app !== KEY || !Number.isInteger(raw.version)) throw new Error('format');
+    if (!raw || raw.app !== APP || !Number.isInteger(raw.version)) throw new Error('format');
     if (raw.version > VERSION) throw new Error('newer');
     // Version 1 needs no rewriting: everything new has an empty default. Fields that are not known here are carried along untouched.
     const data = { ...raw, version: VERSION, editions: {} };
@@ -64,7 +69,15 @@ window.Store = (() => {
   let older = null;        // the stored text of an earlier version, copied aside before the first change
   const loose = {};        // drafts the browser refused to store; they live until the page is closed
 
+  let device = {};
+  try { device = obj(JSON.parse(localStorage.getItem(`${APP}.device`))); } catch { /* nothing remembered */ }
+  const keepDevice = () => { try { localStorage.setItem(`${APP}.device`, JSON.stringify(device)); } catch { /* then only until this page is closed */ } };
+
   function load() {
+    data = emptyState(); locked = false; problem = ''; known = null; older = null;
+    Object.keys(loose).forEach(id => delete loose[id]);
+    data.settings = { ...data.settings, name: '', calm: !!device.calm, sound: !!device.sound, hidePreviews: false };
+    if (!KEY) return;
     let raw = null;
     try { raw = localStorage.getItem(KEY); }
     catch { problem = 'unavailable'; return; }
@@ -81,6 +94,7 @@ window.Store = (() => {
 
   /* Another tab may have saved something meanwhile: its wishes are taken over before anything is written. */
   function sync() {
+    if (!KEY) return false;
     let raw = null;
     try { raw = localStorage.getItem(KEY); } catch { return false; }
     if (locked || raw === null || raw === known) return false;
@@ -94,6 +108,7 @@ window.Store = (() => {
   /* Applies a change and confirms it reached storage; rolls back otherwise. */
   function commit(change) {
     if (locked) return false;
+    if (!KEY) { change(emptyEdition(), data.settings); Object.assign(device, { calm: data.settings.calm, sound: data.settings.sound }); keepDevice(); return true; }   // a visitor can only choose music and calm
     sync();
     if (locked) return false;
     const before = JSON.stringify(data);
@@ -104,6 +119,7 @@ window.Store = (() => {
       localStorage.setItem(KEY, next);
       if (localStorage.getItem(KEY) !== next) throw new Error('verify');
       known = next;
+      if (next !== before) changed();
       return true;
     } catch {
       data = JSON.parse(before);
@@ -111,11 +127,13 @@ window.Store = (() => {
     }
   }
 
+  let changed = () => {};   // js/sync.js listens here
   const wish = id => edition().wishes[id] || null;
   const wishes = () => IDS.map(wish).filter(Boolean);
   const count = () => wishes().length;
   const fulfilled = () => wishes().filter(w => w.status === 'done').length;
   const isSealed = () => !!edition().sealedAt;
+  const whole = () => isSealed() || count() === 12;   // the dashboard and all the rooms of the year open with the twelfth wish
 
   /* ---------- small steps ----------
      The first step is written together with the wish (w.step), all the others later (w.actions). Here they are one list. */
@@ -236,26 +254,48 @@ window.Store = (() => {
     if (!Object.keys(next.editions).length) throw new Error('format');
     return summary(next);
   }
-  /* What belongs to this phone and not to the person: was the app offered, was something said once. It has a small place of its own,
-     so that looking around never touches the wishes and nothing of it travels with a backup. */
-  let device = {};
-  try { device = obj(JSON.parse(localStorage.getItem(`${KEY}.device`))); } catch { /* nothing remembered */ }
+  /* What belongs to this phone and not to the person: was the app offered, was something said once. */
   const once = (name, now) => {
     if (now === undefined) return !!device[name];
-    device[name] = now;
-    try { localStorage.setItem(`${KEY}.device`, JSON.stringify(device)); } catch { /* then only until this page is closed */ }
+    device[name] = now; keepDevice();
     return true;
   };
-  /* Everything is replaced by the backup, after what was here is copied aside. Throws and changes nothing when the browser refuses. */
-  function importJSON(text) {
-    const next = normalize(JSON.parse(text)), current = localStorage.getItem(KEY);
-    const wanted = JSON.stringify(next);
-    if (current) localStorage.setItem(`${KEY}.backup-${Date.now()}`, current);
-    localStorage.setItem(KEY, wanted);
-    if (localStorage.getItem(KEY) !== wanted) throw new Error('verify');
-    Object.keys(loose).forEach(id => delete loose[id]);
-    known = wanted; older = null; data = next; locked = false; problem = '';
+  /* ---------- older writings: a file, or what this browser kept before there were accounts ----------
+     They only fill what is empty. A wish that is already in the account is never touched. Tells what was taken over and what stayed behind. */
+  function adopt(state) {
+    const from = obj(normalize(state).editions[year()]), told = { wishes: 0, entries: 0, left: 0 };
+    const pages = Object.entries(obj(from.journal)), entries = Object.entries(obj(from.entries)), blank = !count();
+    const ok = commit(ed => {
+      if (ed.sealedAt) told.left = Object.keys(obj(from.wishes)).filter(id => !ed.wishes[id] || ed.wishes[id].text !== from.wishes[id].text).length;
+      else for (const [id, w] of Object.entries(obj(from.wishes))) {
+        if (!ed.wishes[id]) { ed.wishes[id] = w; told.wishes++; } else if (ed.wishes[id].text !== w.text) told.left++;
+      }
+      for (const [id, e] of entries) if (!ed.entries[id]) { ed.entries[id] = e; told.entries++; }
+      for (const [id, page] of pages) if (!ed.journal[id]) { ed.journal[id] = page; told.entries++; }
+      for (const [id, d] of Object.entries(obj(from.drafts))) if (!ed.drafts[id] && !(ed.sealedAt && IDS.includes(id))) ed.drafts[id] = d;
+      if (blank && from.sealedAt && Object.keys(ed.wishes).length === 12) ed.sealedAt = from.sealedAt;
+    });
+    return ok ? told : null;
   }
+  const OLD = /^marcvali12(\.backup-\d+|\.version-1)?$/;
+  function legacy() {
+    try { const state = normalize(JSON.parse(localStorage.getItem(APP))), found = summary(state); return found.wishes || found.entries ? { state, found } : null; } catch { return null; }
+  }
+  const everyKey = () => Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
+  const dropLegacy = () => everyKey().filter(k => OLD.test(k)).forEach(k => localStorage.removeItem(k));
+
+  /* ---------- whose copy is open ---------- */
+  function open(account) { KEY = `${APP}.u.${account}`; load(); }
+  /* forget: nothing of this account stays on the device */
+  function close(forget) {
+    const was = KEY;
+    KEY = ''; load();
+    if (was && forget) wipe(k => k.startsWith(was));
+  }
+  const wipe = which => { try { everyKey().filter(k => k.startsWith(`${APP}.u.`) && which(k)).forEach(k => localStorage.removeItem(k)); sessionStorage.removeItem(`${APP}.skipped`); } catch { /* nothing can be there */ } };
+  const hasCopy = account => { try { return localStorage.getItem(`${APP}.u.${account}`) !== null; } catch { return false; } };
+
+  const lang = to => { if (to && to !== device.lang) { device.lang = to; keepDevice(); } return device.lang === 'en' ? 'en' : 'ka'; };
 
   /* Starts the edition over; the previous data stays in a backup key. */
   function restart() {
@@ -269,8 +309,9 @@ window.Store = (() => {
   load();
 
   return {
-    IDS, steps, isFirst, changeSteps, fulfil, unfulfil, focus, setFocus, entries, entry, saveEntry, removeEntry, setNote, inspect, settled, kept, once, summary: () => summary(data),
-    edition, commit, wish, wishes, count, fulfilled, isSealed, tidy, draft, setDraft, saveWish, seal, sync, restart, importJSON,
+    IDS, steps, isFirst, changeSteps, fulfil, unfulfil, focus, setFocus, entries, entry, saveEntry, removeEntry, setNote, inspect, settled, kept, once, lang, whole, adopt, legacy, dropLegacy, open, close, wipe, hasCopy, summary: () => summary(data),
+    account: () => KEY.slice(APP.length + 3), onChange(then) { changed = then; },
+    edition, commit, wish, wishes, count, fulfilled, isSealed, tidy, draft, setDraft, saveWish, seal, sync, restart, read: text => normalize(JSON.parse(text)),
     exportJSON: () => JSON.stringify(data, null, 2),
     settings: () => data.settings,
     problem: () => problem,

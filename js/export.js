@@ -77,8 +77,8 @@ window.Exporter = (() => {
     // top third stays quiet for the lock-screen clock
     if (!wishes.length) {
       ctx.drawImage(await grapeImage(760), 205, 850);
-      text(ctx, 'ჩაიფიქრე. დაინახე.', W / 2, 2060, `400 72px ${DISPLAY}`, '#F3DDB0');
-      text(ctx, 'იმოქმედე.', W / 2, 2170, `400 72px ${DISPLAY}`, '#F3DDB0');
+      text(ctx, T.profile.wallLines[0], W / 2, 2060, `400 72px ${DISPLAY}`, '#F3DDB0');
+      text(ctx, T.profile.wallLines[1], W / 2, 2170, `400 72px ${DISPLAY}`, '#F3DDB0');
     } else {
       ctx.drawImage(await grapeImage(360), 405, 600);
       let size = 74, blocks, total;

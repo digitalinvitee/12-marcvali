@@ -137,10 +137,10 @@
         const notes = $('[data-notes]', root), kept = $('[data-kept]', root);
         const keeper = UI.keeper(() => {
           const ok = Store.commit(ed => { ed.wishes[id].notes = notes.value; });
-          kept.textContent = ok ? D.kept : T.saveFailed; kept.classList.toggle('error', !ok);
+          if (ok) UI.kept(kept, D.kept); else { kept.turn = (kept.turn || 0) + 1; kept.textContent = T.saveFailed; kept.classList.add('error'); }
           return ok;
         });
-        notes.addEventListener('input', () => { kept.textContent = ''; keeper.touch(); });
+        notes.addEventListener('input', () => { kept.turn = (kept.turn || 0) + 1; kept.textContent = ''; keeper.touch(); });
 
         $('[data-fulfil]', root).addEventListener('click', () => fulfilDialog(id, () => App.render(true)));
         $('[data-undo]', root)?.addEventListener('click', () => { if (again(Store.unfulfil(id), '[data-fulfil]')) toast(D.undone); });
@@ -174,6 +174,7 @@
       if (!Store.fulfil(id, on.value, how.value)) { error.textContent = T.saveFailed; return; }
       d.close(); then();
       if (!again) { Sound.play('fulfill'); celebrate(Store.wish(id)); }
+      Sync.arrived(6000).then(there => { if (!there) toast(T.sync.here); });
     });
     $('[data-no]', d).addEventListener('click', () => d.close());
     d.addEventListener('close', () => { keeper.stop(); d.remove(); });
@@ -214,9 +215,9 @@
     return {
       cls: 'night wide with-nav dreams',
       html: `${topbar('profile')}<div class="body">
-        ${heading(T.profile.board, 'შეხედე, გაიხსენე, გააგრძელე.')}
+        ${heading(T.profile.board, T.profile.boardLead)}
         <div class="tabs even" role="group" aria-label="${T.list.view}">
-          <button type="button" data-view="" aria-pressed="${!single}">ყველა სურვილი</button>
+          <button type="button" data-view="" aria-pressed="${!single}">${T.profile.boardAll}</button>
           <button type="button" data-view="/focus" aria-pressed="${single}">${T.focus.title}</button></div>
         ${list.length ? `<div class="board ${single ? 'single' : ''}">${list.map(card).join('')}</div>` : single && Store.count() ? sign(T.home.choose, 'href="#focus"') : `<p class="lead">${T.home.blank}</p>${sign(T.home.first, 'href="#grapes"')}`}
       </div>${nav('profile')}`,

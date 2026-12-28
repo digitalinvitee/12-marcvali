@@ -1,0 +1,43 @@
+# Publishes the site. It works only when Settings → Pages → Source is "GitHub Actions"; otherwise it checks the files and does nothing else.
+# Before publishing it writes the fingerprints of all files into sw.js, so every phone notices the new version.
+name: Publish
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tools/check.js
+      - run: node tools/pwa.js
+      - id: how
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          kind=$(gh api "repos/${{ github.repository }}/pages" --jq .build_type || echo none)
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
+          if [ "$kind" != workflow ]; then echo "::notice::Settings → Pages → Source is not GitHub Actions, nothing was published from here"; fi
+      - if: steps.how.outputs.kind == 'workflow'
+        run: mkdir site && cp -r index.html admin.html offline.html manifest.webmanifest sw.js .nojekyll art assets audio css fonts js site/
+      - if: steps.how.outputs.kind == 'workflow'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - if: steps.how.outputs.kind == 'workflow'
+        id: deploy
+        uses: actions/deploy-pages@v4
